@@ -38,7 +38,22 @@ public struct VPNSettings: Codable, Equatable {
     public var mode: VPNMode = .all
     /// The user switched the VPN on (it is reconnected at launch; while on and down, apps freeze).
     public var enabled = false
+    /// Routing rules (first match wins); AI services always go through the tunnel regardless.
+    public var rules: [VPNRule] = []
+    /// TLS handshake fragmentation against DPI.
+    public var fragment = false
     public init() {}
+
+    enum CodingKeys: String, CodingKey { case sources, selected, mode, enabled, rules, fragment }
+    public init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        sources = try c.decodeIfPresent([VPNSource].self, forKey: .sources) ?? []
+        selected = try c.decodeIfPresent(String.self, forKey: .selected)
+        mode = try c.decodeIfPresent(VPNMode.self, forKey: .mode) ?? .all
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? false
+        rules = try c.decodeIfPresent([VPNRule].self, forKey: .rules) ?? []
+        fragment = try c.decodeIfPresent(Bool.self, forKey: .fragment) ?? false
+    }
 
     public var allProfiles: [VPNProfile] { sources.flatMap { $0.profiles } }
     public var selectedProfile: VPNProfile? {

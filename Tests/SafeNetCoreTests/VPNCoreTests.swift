@@ -33,7 +33,48 @@ let vpnSampleLinks = [
     "vmess://" + Data(#"{"v":"2","ps":"VM","add":"vm.example.com","port":"443","id":"\#(uuid)","aid":"0","scy":"auto","net":"ws","host":"vm.example.com","path":"/vm","tls":"tls","sni":"vm.example.com"}"#.utf8).base64EncodedString(),
 ]
 
+let vpnSampleRules = [VPNRule.russiaDirect,
+                      VPNRule(action: .proxy, values: ["youtube.com", "*.googlevideo.com", "keyword:instagram"]),
+                      VPNRule(action: .block, values: ["keyword:ads", "1.2.3.0/24"]),
+                      VPNRule(action: .direct, values: ["77.88.0.0/18", "2a02:6b8::/32", "claude.ai"])]
+
 func registerVPNCoreTests() {
+    test("testRulesBecomeRoutingAndSplitDNS") {
+        let p = try! ProxyLink.parse(vpnSampleLinks[0])
+        let c = SingBoxConfig.build(VPNStartRequest(outbound: p.outbound, mode: .all, rules: vpnSampleRules, fragment: true))
+        guard case .array(let rules)? = c["route"]?["rules"], case .array(let dns)? = c["dns"]?["rules"] else { return expect(false, "no rules") }
+        // AI guard first, before any user rule (a "direct claude.ai" rule cannot win).
+        expectEqual(rules[3]["outbound"], "proxy")
+        expect(rules[3]["domain_suffix"] == .array(VPNGuard.aiDomains.map { .string($0) }))
+        expectEqual(dns.first?["server"], "remote")
+        let ru = rules[4]
+        expectEqual(ru["outbound"], "direct"); expectEqual(ru["tls_fragment"], true, "direct traffic fragmented too")
+        expectEqual(rules[5]["domain_suffix"], .array(["youtube.com", "googlevideo.com"]))
+        expectEqual(rules[5]["domain_keyword"], .array(["instagram"]))
+        expectEqual(rules[6]["action"], "reject")
+        expectEqual(rules[7]["ip_cidr"], .array(["77.88.0.0/18", "2a02:6b8::/32"]))
+        expect(dns.contains { $0["server"] == "local" }, "split DNS: direct names via the system resolver")
+        guard case .array(let obs)? = c["outbounds"] else { return }
+        expectEqual(obs[0]["tls"]?["fragment"], true, "handshake to the server fragmented")
+        let plain = SingBoxConfig.build(VPNStartRequest(outbound: try! ProxyLink.parse(vpnSampleLinks[4]).outbound, mode: .all, fragment: true))
+        guard case .array(let obs2)? = plain["outbounds"] else { return }
+        expectEqual(obs2[0]["tls"], nil, "no TLS on Shadowsocks: nothing to fragment")
+    }
+    test("testRuleValuesValidated") {
+        let r = VPNRule(action: .direct, values: ["ok.example.com", "bad domain", "keyword:", "300.1.1.1/8", "1.2.3.4"])
+        let m = r.matchers()
+        expectEqual(m.suffix, ["ok.example.com"]); expectEqual(m.cidr, ["1.2.3.4"])
+        expectEqual(m.bad, ["bad domain", "keyword:", "300.1.1.1/8"])
+        let p = try! ProxyLink.parse(vpnSampleLinks[0])
+        do { try SingBoxConfig.validate(VPNStartRequest(outbound: p.outbound, mode: .all, rules: [r])); expect(false, "bad rule must be refused") } catch {}
+    }
+    test("testOldRequestWithoutRulesDecodes") {
+        let p = try! ProxyLink.parse(vpnSampleLinks[3])
+        let json = #"{"outbound":"# + String(decoding: p.outbound.encoded(), as: UTF8.self) + #","mode":"all","appPaths":[],"appNames":[]}"#
+        let r = try? JSONDecoder().decode(VPNStartRequest.self, from: Data(json.utf8))
+        expectEqual(r?.rules, []); expectEqual(r?.fragment, false)
+    }
+
     test("testVlessRealityLink") {
         let p = try? ProxyLink.parse(vpnSampleLinks[0])
         expectEqual(p?.name, "NL Reality"); expectEqual(p?.kind, "vless"); expectEqual(p?.port, 443)
@@ -81,7 +122,8 @@ func registerVPNCoreTests() {
         for link in vpnSampleLinks {
             guard let p = try? ProxyLink.parse(link) else { expect(false, link); continue }
             for mode in VPNMode.allCases {
-                let r = VPNStartRequest(outbound: p.outbound, mode: mode, appPaths: ["/Claude.app/", "/Visual Studio Code.app/"], appNames: ["node"])
+                let r = VPNStartRequest(outbound: p.outbound, mode: mode, appPaths: ["/Claude.app/", "/Visual Studio Code.app/"], appNames: ["node"],
+                                        rules: vpnSampleRules, fragment: true)
                 do { try SingBoxConfig.validate(r) } catch { expect(false, "\(p.name) \(mode): \(error)") }
                 if let out = singBoxCheck(SingBoxConfig.build(r)) { expect(out.isEmpty, "\(p.name) \(mode): \(out)") }
             }

@@ -8,6 +8,9 @@ struct VPNTab: View {
     @ObservedObject var vpn: VPNController
     @EnvironmentObject var theme: Theme
     @State private var input = ""
+    @State private var ruleText = ""
+    @State private var ruleAction: VPNRule.Action = .direct
+    @State private var ruleError: String?
 
     init(model: AppState) {
         self.model = model
@@ -64,6 +67,48 @@ struct VPNTab: View {
                      : "Через сервер идут только приложения из вкладки «Приложения», остальное — напрямую. Правила работают по пути к программе (…/Claude.app/) и имени процесса.")
             }
             Card {
+                CardTitle("Правила")
+                Toggle("Российские сайты напрямую (.ru, .рф, Яндекс, VK, Сбер…)",
+                       isOn: Binding(get: { vpn.russiaDirect }, set: { vpn.setRussiaDirect($0) }))
+                    .toggleStyle(SNSwitchStyle(theme: theme))
+                ForEach(vpn.settings.rules.filter { $0.id != VPNRule.russiaDirect.id }) { rule in
+                    HStack(spacing: theme.spacing - 4) {
+                        Text(actionTitle(rule.action)).font(theme.font(10, weight: .semibold))
+                            .foregroundColor(actionColor(rule.action, p).swiftUIColor)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Capsule().fill(actionColor(rule.action, p).swiftUIColor.opacity(0.15)))
+                        Text(rule.title ?? rule.values.joined(separator: ", ")).font(theme.font(12))
+                            .foregroundColor(p.text.swiftUIColor).lineLimit(2).textSelection(.enabled)
+                        Spacer()
+                        Button { vpn.removeRule(rule.id) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
+                            .help("Удалить правило").accessibilityLabel("Удалить правило")
+                    }
+                }
+                HStack(spacing: theme.spacing - 4) {
+                    TextField("youtube.com, keyword:ads, 77.88.0.0/18", text: $ruleText)
+                        .textFieldStyle(.plain).font(theme.font(12)).foregroundColor(p.text.swiftUIColor)
+                        .padding(.horizontal, theme.spacing - 4).padding(.vertical, theme.rowPadding)
+                        .background(RoundedRectangle(cornerRadius: Metrics.smallCornerRadius).fill(p.surface.swiftUIColor))
+                        .overlay(RoundedRectangle(cornerRadius: Metrics.smallCornerRadius).stroke(p.hairline.swiftUIColor, lineWidth: Metrics.hairlineWidth))
+                        .accessibilityLabel("Домены или адреса для правила")
+                        .onSubmit(addRule)
+                    Segmented(options: [(VPNRule.Action.direct, "Напрямую"), (.proxy, "Через VPN"), (.block, "Блокировать")],
+                              selection: ruleAction) { ruleAction = $0 }
+                    Button("Добавить", action: addRule)
+                        .buttonStyle(SNButtonStyle(kind: .secondary, theme: theme)).fixedSize()
+                        .disabled(ruleText.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                if let e = ruleError { Note(e, symbol: "exclamationmark.triangle", color: p.frozen) }
+                Note("Правила проверяются сверху вниз; домен охватывает и поддомены. Для «напрямую» имена разрешает системный DNS, для остальных — DNS через VPN. Claude, ChatGPT и Perplexity всегда идут через VPN, какие бы правила ни были.")
+            }
+            Card {
+                CardTitle("Обход блокировок")
+                Toggle("Фрагментация TLS", isOn: Binding(get: { vpn.settings.fragment }, set: { vpn.setFragment($0) }))
+                    .toggleStyle(SNSwitchStyle(theme: theme))
+                Note("Делит начало TLS-соединения (ClientHello) на части, чтобы DPI провайдера не узнал адрес: и для соединения с сервером VPN, и для сайтов из правил «напрямую». Включайте, если сервер не подключается или прямые сайты тормозят; на быстрых сетях может немного замедлить установку соединений.")
+            }
+            Card {
                 CardTitle("Добавить")
                 HStack(spacing: theme.spacing - 4) {
                     TextField("https://… подписка или vless://… сервер", text: $input)
@@ -100,6 +145,18 @@ struct VPNTab: View {
                 Note("VPN работает на ядре sing-box \(SingBoxRelease.version) (GPL-3.0, github.com/SagerNet/sing-box) — отдельной программой рядом с SafeNet. Ядро скачивается с GitHub при первом подключении и сверяется по SHA-256.")
             }
         }
+    }
+
+    private func addRule() {
+        ruleError = vpn.addRule(ruleText, action: ruleAction)
+        if ruleError == nil { ruleText = "" }
+    }
+
+    private func actionTitle(_ a: VPNRule.Action) -> String {
+        switch a { case .direct: return "НАПРЯМУЮ"; case .proxy: return "ЧЕРЕЗ VPN"; case .block: return "БЛОК" }
+    }
+    private func actionColor(_ a: VPNRule.Action, _ p: Palette) -> RGB {
+        switch a { case .direct: return p.muted; case .proxy: return p.accent; case .block: return p.danger }
     }
 
     private func add() {

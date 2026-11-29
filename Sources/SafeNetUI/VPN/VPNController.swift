@@ -148,6 +148,43 @@ public final class VPNController: ObservableObject {
         if settings.enabled { reconnect() }
     }
 
+    // MARK: Rules
+
+    /// Adds a rule from the typed text (values separated by spaces, commas or new lines).
+    /// Returns an error to show, or nil.
+    @discardableResult
+    public func addRule(_ text: String, action: VPNRule.Action) -> String? {
+        let values = text.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init).filter { !$0.isEmpty }
+        guard !values.isEmpty else { return "Введите домен, keyword:слово или IP/подсеть" }
+        let rule = VPNRule(action: action, values: values)
+        if let bad = rule.matchers().bad.first { return "«\(bad)» — не домен, не keyword: и не IP/подсеть" }
+        mutate { $0.rules.append(rule) }
+        rulesChanged()
+        return nil
+    }
+
+    public func removeRule(_ id: String) {
+        mutate { $0.rules.removeAll { $0.id == id } }
+        rulesChanged()
+    }
+
+    public func setRussiaDirect(_ on: Bool) {
+        mutate { s in
+            s.rules.removeAll { $0.id == VPNRule.russiaDirect.id }
+            if on { s.rules.insert(VPNRule.russiaDirect, at: 0) }
+        }
+        rulesChanged()
+    }
+    public var russiaDirect: Bool { settings.rules.contains { $0.id == VPNRule.russiaDirect.id } }
+
+    public func setFragment(_ on: Bool) {
+        guard on != settings.fragment else { return }
+        mutate { $0.fragment = on }
+        rulesChanged()
+    }
+
+    private func rulesChanged() { if settings.enabled { reconnect() } }
+
     /// Protected apps changed: in `.apps` mode the tunnel rules follow.
     public func protectedAppsChanged() {
         if settings.enabled && settings.mode == .apps && isRunning { reconnect() }
@@ -297,7 +334,8 @@ public final class VPNController: ObservableObject {
 
     func request(for p: VPNProfile) -> VPNStartRequest {
         let apps = protectedApps()
-        return VPNStartRequest(outbound: p.outbound, mode: settings.mode, appPaths: apps.paths, appNames: apps.names)
+        return VPNStartRequest(outbound: p.outbound, mode: settings.mode, appPaths: apps.paths, appNames: apps.names,
+                               rules: settings.rules, fragment: settings.fragment)
     }
 
     private func mutate(_ f: (inout VPNSettings) -> Void) {

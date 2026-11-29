@@ -25,7 +25,8 @@ public enum VPNHelperPaths {
 
 /// Bumped whenever the helper's protocol or behaviour changes: the app then reinstalls it.
 public enum VPNHelperVersion {
-    public static let protocolVersion = 1
+    /// 2: routing rules and TLS fragmentation in the start request.
+    public static let protocolVersion = 2
 }
 
 public struct VPNHelperStatus: Codable, Equatable {

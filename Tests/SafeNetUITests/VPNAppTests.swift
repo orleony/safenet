@@ -62,6 +62,21 @@ func registerVPNAppTests() {
         let attrs = try? FileManager.default.attributesOfItem(atPath: dir.appendingPathComponent("vpn.json").path)
         expectEqual((attrs?[.posixPermissions] as? NSNumber)?.intValue, 0o600, "links hold credentials")
     }
+    test("testVPNSettingsOldFileLoads") {
+        let d = Data(#"{"sources":[],"mode":"apps","enabled":true}"#.utf8)
+        let s = try? JSONDecoder.vpn.decode(VPNSettings.self, from: d)
+        expectEqual(s?.mode, .apps); expectEqual(s?.rules, []); expectEqual(s?.fragment, false)
+    }
+    test("testControllerRules") {
+        let c = VPNController(preview: VPNSettings(), helper: .notInstalled)
+        expect(c.addRule("youtube.com, keyword:ads 77.88.0.0/18", action: .direct) == nil)
+        expectEqual(c.settings.rules.first?.values, ["youtube.com", "keyword:ads", "77.88.0.0/18"])
+        expect(c.addRule("not a domain!", action: .block) != nil)
+        c.setRussiaDirect(true); expect(c.russiaDirect); expectEqual(c.settings.rules.first?.id, VPNRule.russiaDirect.id)
+        c.setRussiaDirect(false); expect(!c.russiaDirect)
+        c.setFragment(true); expect(c.settings.fragment)
+        c.removeRule(c.settings.rules[0].id); expectEqual(c.settings.rules, [])
+    }
     test("testTunnelSelectorsFromProtectedApps") {
         var c = Config.default
         c.apps = ["claude", "claude-code"]

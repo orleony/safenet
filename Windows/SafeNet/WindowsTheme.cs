@@ -9,9 +9,7 @@ internal static class WindowsTheme
 {
     internal static void Apply(ResourceDictionary resources)
     {
-        var dark = Registry.GetValue(
-            @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-            "AppsUseLightTheme", 1) is 0;
+        var dark = ThemeSetting("AppsUseLightTheme") is 0;
         var highContrast = SystemParameters.HighContrast;
 
         void Set(string key, string light, string darkValue, Color systemColor)
@@ -34,6 +32,15 @@ internal static class WindowsTheme
         Set("AccentStroke", "#BECFEA", "#32466B", SystemColors.HighlightColor);
         Set("ButtonFill", "#ECECF1", "#262626", SystemColors.WindowColor);
         Set("Pending", "#8D5300", "#FFB454", SystemColors.WindowTextColor);
+        Set("CaptionTint", "#D8F0F0F5", "#D3181818", SystemColors.WindowColor);
+        Set("CaptionClose", "#A4262C", "#B83138", SystemColors.HighlightColor);
+        Set("CaptionCloseText", "#FFFFFF", "#FFFFFF", SystemColors.HighlightTextColor);
+
+        var header = ((SolidColorBrush)resources["Header"]).Color;
+        var top = highContrast ? header : (Color)ColorConverter.ConvertFromString(dark ? "#25262B" : "#F8F9FC");
+        var caption = new LinearGradientBrush(top, header, 90);
+        caption.Freeze();
+        resources["CaptionSolid"] = caption;
 
         var halo = new RadialGradientBrush(
             highContrast ? Colors.Transparent : Color.FromArgb(dark ? (byte)38 : (byte)20, 76, 154, 255),
@@ -42,15 +49,24 @@ internal static class WindowsTheme
         resources["StatusHalo"] = halo;
     }
 
-    internal static void EnableSystemTitleBarTheme(nint handle)
+    internal static bool TryEnableCaptionBackdrop(nint handle)
     {
-        if (OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
-        {
-            const int useImmersiveDarkMode = 20;
-            int enabled = 1;
-            _ = DwmSetWindowAttribute(handle, useImmersiveDarkMode, ref enabled, sizeof(int));
-        }
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+            return false;
+
+        const int useImmersiveDarkMode = 20;
+        const int systemBackdropType = 38;
+        const int noBackdrop = 1;
+        const int desktopAcrylic = 3;
+        bool useGlass = !SystemParameters.HighContrast && ThemeSetting("EnableTransparency") is not 0;
+        int dark = ThemeSetting("AppsUseLightTheme") is 0 ? 1 : 0;
+        int backdrop = useGlass ? desktopAcrylic : noBackdrop;
+        _ = DwmSetWindowAttribute(handle, useImmersiveDarkMode, ref dark, sizeof(int));
+        return DwmSetWindowAttribute(handle, systemBackdropType, ref backdrop, sizeof(int)) >= 0 && useGlass;
     }
+
+    private static object? ThemeSetting(string name) =>
+        Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1);
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);

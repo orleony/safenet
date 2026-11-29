@@ -1,36 +1,43 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.IO;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
+using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Shell;
+using System.Windows.Threading;
 
 namespace SafeNet;
 
 public partial class MainWindow : Window
 {
-    private static readonly HttpClient Http = new(new HttpClientHandler
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false
-    })
-    {
-        Timeout = TimeSpan.FromSeconds(8),
-        MaxResponseContentBufferSize = 4096
-    };
-
-    private readonly CancellationTokenSource closing = new();
+    private static readonly HttpClient Http = NetworkProbe.CreateClient();
+    private readonly IpRefresh refresh = new();
+    private readonly DispatcherTimer poll = new() { Interval = TimeSpan.FromSeconds(15) };
+    private readonly DispatcherTimer settle = new() { Interval = TimeSpan.FromMilliseconds(700) };
     private bool canClose;
-    private Display display = new(null, null, "Ещё не запускалась", "—", true);
+    private Display display = new();
 
     public MainWindow()
     {
         InitializeComponent();
         DataContext = display;
+        poll.Tick += async (_, _) =>
+        {
+            if (!settle.IsEnabled)
+                await RefreshIpAsync();
+        };
+        settle.Tick += async (_, _) =>
+        {
+            settle.Stop();
+            await RefreshIpAsync();
+        };
+        NetworkChange.NetworkAddressChanged += NetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
     }
 
     internal void Open(bool checkTab = false)
@@ -38,41 +45,79 @@ public partial class MainWindow : Window
         if (checkTab)
             PanelTabs.SelectedIndex = 1;
         if (!IsVisible)
+        {
             Show();
+            poll.Start();
+            _ = RefreshIpAsync();
+        }
         if (WindowState == WindowState.Minimized)
-            WindowState = WindowState.Normal;
+            SystemCommands.RestoreWindow(this);
         Activate();
     }
 
     internal void AllowClose() => canClose = true;
 
-    private async void CheckIp(object sender, RoutedEventArgs e)
+    internal void ApplyCaptionMaterial()
     {
-        if (!display.CanCheck)
+        var handle = new WindowInteropHelper(this).Handle;
+        if (handle == nint.Zero)
             return;
 
-        var token = closing.Token;
-        UpdateDisplay(new(null, null, "Проверяем IP…", display.CheckedAt, false), "Проверяем IP…");
-        try
+        var glass = WindowsTheme.TryEnableCaptionBackdrop(handle);
+        WindowChrome.GetWindowChrome(this).GlassFrameThickness = glass ? new Thickness(0, 46, 0, 0) : new Thickness(0);
+        CaptionBand.SetResourceReference(Border.BackgroundProperty, glass ? "CaptionTint" : "CaptionSolid");
+    }
+
+    private void Minimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
+
+    private void MaximizeOrRestore(object sender, RoutedEventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+            SystemCommands.RestoreWindow(this);
+        else
+            SystemCommands.MaximizeWindow(this);
+    }
+
+    private void ClosePanel(object sender, RoutedEventArgs e) => Close();
+
+    private async void CheckIp(object sender, RoutedEventArgs e) => await RefreshIpAsync(announce: true);
+
+    private void NetworkChanged(object? sender, EventArgs e)
+    {
+        // Windows can emit several interface events while the VPN route is being installed.
+        _ = Dispatcher.InvokeAsync(() =>
         {
-            var result = await NetworkProbe.CheckAsync(Http, token);
-            token.ThrowIfCancellationRequested();
-            UpdateDisplay(new(result.Address.ToString(), CountryName(result.Country), "Ответ получен", Timestamp(), true),
-                          "Ответ получен");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            // SafeNet is exiting.
-        }
-        catch (OperationCanceledException)
-        {
-            FailCheck("Сервис не ответил вовремя. Повтори проверку.");
-        }
-        catch (Exception error) when (error is HttpRequestException or IOException or JsonException or FormatException)
-        {
-            if (!token.IsCancellationRequested)
-                FailCheck("Не удалось получить IP. Проверь подключение и попробуй ещё раз.");
-        }
+            if (!IsVisible || canClose)
+                return;
+
+            refresh.Cancel();
+            settle.Stop();
+            UpdateDisplay(display with { Report = null, Status = "Сеть изменилась. Проверяем IP…", Checking = true, Notice = "" });
+            settle.Start();
+        });
+    }
+
+    private Task RefreshIpAsync(bool announce = false)
+    {
+        if (!IsVisible || canClose || refresh.IsRunning)
+            return Task.CompletedTask;
+
+        var status = display.Checking ? display.Status : "Проверяем IP…";
+        UpdateDisplay(display with { Status = status, Checking = true, Notice = "" }, announce ? status : null);
+        return refresh.RunAsync(token => NetworkProbe.CheckAsync(Http, token),
+            report =>
+            {
+                var message = report switch
+                {
+                    { HasDifferentRoutes: true } => "Сервисы видят разные IP. Подробности во вкладке «Проверка».",
+                    { HasMixedAddressFamilies: true } => "Сервисы видят IPv4 и IPv6. Оба адреса показаны во вкладке «Проверка».",
+                    { CountryIs.Observation: null, Cloudflare.Observation: null } =>
+                        "Сервисы не вернули IP. Проверка повторится автоматически.",
+                    { CountryIs.Observation: null } or { Cloudflare.Observation: null } => "IP получен от одного из двух сервисов",
+                    _ => "Проверка завершена"
+                };
+                UpdateDisplay(new Display(report, Timestamp(), message), announce ? message : null);
+            });
     }
 
     private void CopyAddress(object sender, RoutedEventArgs e)
@@ -80,22 +125,22 @@ public partial class MainWindow : Window
         if (display.Ip is not string ip)
             return;
 
+        var message = "IP скопирован";
         try
         {
             Clipboard.SetText(ip);
-            UpdateDisplay(display with { Notice = "IP скопирован" }, "IP скопирован");
         }
         catch (ExternalException)
         {
-            UpdateDisplay(display with { Notice = "Буфер обмена занят. Попробуй ещё раз." },
-                          "Буфер обмена занят. Попробуй ещё раз.");
+            message = "Буфер обмена занят. Попробуй ещё раз.";
         }
+        UpdateDisplay(display with { Notice = message }, message);
     }
 
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        WindowsTheme.EnableSystemTitleBarTheme(new WindowInteropHelper(this).Handle);
+        ApplyCaptionMaterial();
     }
 
     protected override void OnClosing(CancelEventArgs e)
@@ -103,6 +148,8 @@ public partial class MainWindow : Window
         if (!canClose)
         {
             e.Cancel = true;
+            StopChecking();
+            UpdateDisplay(new Display());
             Hide();
         }
         base.OnClosing(e);
@@ -110,9 +157,17 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        closing.Cancel();
-        closing.Dispose();
+        NetworkChange.NetworkAddressChanged -= NetworkChanged;
+        NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+        StopChecking();
         base.OnClosed(e);
+    }
+
+    private void StopChecking()
+    {
+        poll.Stop();
+        settle.Stop();
+        refresh.Cancel();
     }
 
     private static string Timestamp() => DateTime.Now.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
@@ -121,7 +176,6 @@ public partial class MainWindow : Window
     {
         if (code is null)
             return null;
-
         try
         {
             var region = new RegionInfo(code);
@@ -133,14 +187,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void FailCheck(string message) =>
-        UpdateDisplay(new(null, null, message, Timestamp(), true), message);
-
-    private void UpdateDisplay(Display next, string announcement)
+    private void UpdateDisplay(Display next, string? announcement = null)
     {
         display = next;
         DataContext = next;
-        if (!IsVisible || !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        if (announcement is null || !IsVisible || !AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
             return;
 
         var liveRegion = PanelTabs.SelectedIndex == 0 ? OverviewNotice : CheckNotice;
@@ -148,12 +199,36 @@ public partial class MainWindow : Window
         UIElementAutomationPeer.CreatePeerForElement(liveRegion)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     }
 
-    private sealed record Display(string? Ip, string? Location, string Status, string CheckedAt, bool CanCheck,
-                                  string Notice = "")
+    private sealed record Display(NetworkReport? Report = null, string CheckedAt = "—", string Status = "Ещё не запускалась",
+                                  bool Checking = false, string Notice = "")
     {
+        public string? Ip => Report?.Preferred?.Address.ToString();
         public bool HasAddress => Ip is not null;
-        public string Address => Ip ?? (CanCheck ? (CheckedAt == "—" ? "IP не проверен" : "IP недоступен") : "Проверка…");
-        public string Result => Ip ?? "—";
-        public string Country => Location ?? (HasAddress ? "Страна не определена" : "Страна —");
+        public bool CanCheck => !Checking;
+        public string Address
+        {
+            get
+            {
+                if (Ip is { } ip)
+                    return ip;
+                if (Checking)
+                    return "Проверяем IP…";
+                return Report?.HasDifferentRoutes == true ? "Разные IP" : "IP недоступен";
+            }
+        }
+
+        public string Country => CountryName(Report?.Preferred?.Country) ?? (HasAddress ? "Страна не определена" : "Страна —");
+        public string CountryIs => ProviderText(Report?.CountryIs);
+        public string Cloudflare => ProviderText(Report?.Cloudflare);
+        public string SourceSummary => Report is null ? "—"
+            : $"{(Report.CountryIs.Observation is null ? 0 : 1) + (Report.Cloudflare.Observation is null ? 0 : 1)} из 2 вернули IP";
+
+        private static string ProviderText(ProbeReading? reading)
+        {
+            if (reading?.Observation is not { } observation)
+                return reading?.Error ?? "—";
+            var country = CountryName(observation.Country);
+            return country is null ? observation.Address.ToString() : $"{observation.Address}  ·  {country}";
+        }
     }
 }

@@ -65,6 +65,10 @@ public partial class App : Application
 
     private void RefreshTheme(object sender, UserPreferenceChangedEventArgs e)
     {
-        Dispatcher.InvokeAsync(() => WindowsTheme.Apply(Resources));
+        Dispatcher.InvokeAsync(() =>
+        {
+            WindowsTheme.Apply(Resources);
+            panel?.ApplyCaptionMaterial();
+        });
     }
 }

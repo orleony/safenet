@@ -1,115 +1,134 @@
-# SafeNet
+<p align="center">
+  <img src="docs/media/icon.png" width="80" height="80" alt="">
+</p>
 
-A macOS 13+ menu-bar kill switch: freezes the apps you choose (SIGSTOP) while your external
-IP or country is not in your allow list, and closes them if that lasts past the grace period.
-User-facing notes (Russian, with a short English part): `Resources/ПРОЧТИ-МЕНЯ.txt`. They are
-also copied to `dist/` and into the zip.
+<h1 align="center">SafeNet</h1>
 
-## Build
+<p align="center"><strong>Kill switch для выбранных приложений на Mac</strong></p>
 
-No Xcode or SwiftPM needed; only the Command Line Tools (Swift 5.8+).
+<p align="center">Когда VPN отключается или внешний IP перестаёт подходить под ваши правила, SafeNet ставит выбранные приложения на паузу. Они продолжают работу, когда проверка снова проходит.</p>
 
-```sh
-scripts/test.sh                 # core + UI test executables (optional name filter as $1)
-scripts/build.sh [--universal]  # bare binary at .build/SafeNetApp
-scripts/build-app.sh            # dist/SafeNet.app (universal, ad-hoc signed), dist/safenet,
-                                # dist/ПРОЧТИ-МЕНЯ.txt, dist/SafeNet.zip (+ .sha256)
-scripts/verify-app.sh           # automated end-to-end check of dist/SafeNet.app (test mode)
-```
+<p align="center">
+  <strong><a href="https://github.com/orleony/safenet/releases/latest">↓ Скачать для macOS</a></strong>
+  · macOS 13 и новее · Intel и Apple Silicon
+</p>
 
-`dist/` is a build artefact and is not committed. Verification record: `docs/verification.md`.
-On Apple Silicon with Rosetta, `SAFENET_TEST_ARCH=x86_64 scripts/test.sh` runs the Intel test binaries.
+<p align="center">
+  <a href="#установка">Установка</a> ·
+  <a href="#что-происходит-при-смене-сети">Как работает</a> ·
+  <a href="#настройка">Настройка</a> ·
+  <a href="#скриншоты">Скриншоты</a> ·
+  <a href="#частые-вопросы">Вопросы</a>
+</p>
 
-## Network use and rate limits
+<p align="center">
+  <img src="docs/media/cover.webp" width="900" alt="Окно SafeNet со статусом сети и отдельный пример меню с таймером заморозки">
+</p>
 
-Only IP-lookup services, `/cdn-cgi/trace` of five AI hosts and, unless `updates: off`, the GitHub
-release feed once a day are contacted (no telemetry).
-Automatic route checks run every 15 seconds while apps are protected. Claude, Claude Code,
-ChatGPT, Codex and Perplexity use the trace results for their own services.
-After a network change, these apps wait for a fresh route check before resuming.
-Settings can enable or disable built-in IPv4 providers (`ip_services` in YAML).
-The manual diagnostic still queries all built-in providers for comparison.
-When the enabled services return multiple exit IPs but unanimously identify the same country,
-an explicit rule allowing that country can pass without confirming a single IP.
-IP polling is tiered so free quotas last: the periodic tick (`check_interval`, default 5 s,
-only while apps are protected) asks the high-limit services `https://1.1.1.1/cdn-cgi/trace`
-(Cloudflare) and `api.country.is` and compares the IP only; the full fan-out (those two plus
-ipinfo.io, ipapi.co, ifconfig.co and the IPv6-only v6.ident.me) runs at start, on network
-change, on wake, on a manual check, every 10 minutes, and whenever the tick sees another IP or
-too few answers. A new IP is never confirmed on fewer than `min_agree` answers. A service that
-answers HTTP 429 or 5xx is skipped for 60 s, doubling up to 60 min, reset on success; transport
-errors and timeouts never back off; network change, wake and a manual check reset every backoff
-(a failure of a request started before the reset is not counted). Skipped services are simply
-missing from the answers. The deep check uses its own, unwrapped services. If a VPN routes
-1.1.1.1 outside the tunnel the cheap check never matches and every tick runs the full fan-out.
+## Что происходит при смене сети
 
-## Updates and releases
+Допустим, Mac переключился с Wi-Fi на точку доступа, а Claude и Cursor были под защитой. Вот что покажет SafeNet.
 
-The app updates itself from GitHub Releases (`Sources/SafeNetUI/Updater.swift`,
-`Sources/SafeNetCore/Update/`). Once a day (and on «Проверить сейчас») it fetches
-`SafeNetUpdateFeed` from Info.plist (`…/releases/latest/download/update.json`) and `update.json.sig`,
-checks the Ed25519 signature against `SafeNetUpdatePublicKey` (Info.plist), and only then the
-version, the archive URL (https), its size and SHA-256. A verified newer build is unpacked,
-re-checked (bundle id, version, `codesign --verify --deep --strict`) and installed only while
-nothing is frozen, closed or paused: the helper `SafeNetApp --install-update …` (the current binary)
-waits for the app to quit, swaps the bundle in place with two renames, starts the new version and
-rolls back if it does not confirm within 45 s. `updates: auto | notify | off` (default notify).
-Without a public key in Info.plist updates are disabled.
+| Событие | Что происходит |
+| --- | --- |
+| Сеть изменилась | SafeNet ставит приложения на паузу и начинает проверку. В строке меню видно причину и, когда действует таймер, сколько осталось до закрытия. |
+| VPN переподключился | Если IP снова разрешён и проверки пройдены, приложения продолжают работу с того же места. |
+| Разрешённый IP так и не вернулся | По истечении заданного времени SafeNet закрывает приложение, держит его на паузе или возобновляет. Действие задаётся в «Настройках». |
 
-```sh
-# Maintainer: commit the new VERSION and release changes, then run:
-scripts/release.sh publish 1.1.0     # pushes v1.1.0, triggering .github/workflows/release.yml
-```
+SafeNet реагирует на события macOS и регулярно сверяет внешний адрес. Если адрес меняется без системного события, обнаружение зависит от очередной проверки. До обнаружения приложения могут успеть отправить трафик. Для блокировки на уровне сети используйте kill switch самого VPN.
 
-`VERSION` holds the version; `build-app.sh` writes it into the bundle (`CFBundleVersion` =
-major*10000 + minor*100 + patch). Testing a release before publishing it:
-`SAFENET_UPDATE_FEED=<url>` and `SAFENET_UPDATE_PUBKEY=<base64>` override the Info.plist values.
+## Установка
 
-## The `safenet` command
+**[Скачать](https://github.com/orleony/safenet/releases/latest)** · [История релизов](https://github.com/orleony/safenet/releases)
 
-The app binary doubles as the console client: `SafeNet.app/Contents/MacOS/SafeNetApp status`.
-For convenience a small wrapper ships in two places: `dist/safenet` (next to the built app) and
-`SafeNet.app/Contents/Resources/safenet` (travels with the app). It follows symlinks to find the
-app, then falls back to `/Applications/SafeNet.app` and `~/Applications/SafeNet.app`.
-Nothing is put on your PATH automatically. To do it yourself, without admin rights (preferred):
+Архив содержит готовый `SafeNet.app` для Intel и Apple Silicon и текстовую инструкцию.
 
-```sh
-# either an alias
-echo 'alias safenet=/Applications/SafeNet.app/Contents/Resources/safenet' >> ~/.zshrc
-# or a symlink in ~/bin
-mkdir -p ~/bin
-ln -s /Applications/SafeNet.app/Contents/Resources/safenet ~/bin/safenet
-echo 'export PATH="$HOME/bin:$PATH"' >> ~/.zshrc
-```
+1. В разделе **Assets** скачайте `SafeNet-<версия>.zip` и распакуйте его.
+2. Перетащите `SafeNet.app` в «Программы» и откройте. SafeNet подписан ad hoc, без нотаризации Apple. Если macOS заблокирует первый запуск, разовое подтверждение доступно в «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть». [Справка Apple](https://support.apple.com/en-us/102445)
+3. Нажмите значок SafeNet в строке меню и выберите «Открыть панель».
 
-or system-wide, with admin rights:
+## Настройка
 
-```sh
-sudo mkdir -p /usr/local/bin
-sudo ln -s /Applications/SafeNet.app/Contents/Resources/safenet /usr/local/bin/safenet
-```
+### Задайте, какую сеть считать подходящей
 
-Then, in a new terminal: `safenet status`.
+1. Включите VPN и зайдите в «Разрешено». Добавьте его внешний IP, подсеть или страну. Если VPN часто меняет сервер в одной стране, правило по стране позволяет обойтись без обновления каждого IP.
+2. Откройте «Приложения» и включите защиту для нужных программ. В списке уже есть Claude, Claude Code, ChatGPT, Codex, Cursor, Telegram и другие. Свою программу можно добавить по имени процесса или пути.
+3. Откройте «Правила» рядом с приложением, если ему нужны отдельные разрешения. Например, Claude можно разрешить только выход из Нидерландов, а Cursor — из Нидерландов и Германии. Список приложения заменяет общий. Здесь же можно задать отдельное время заморозки.
 
-Commands: `status`, `allow [IP | subnet | country]`, `pause [90s | 15m | 2h | restart]`, `resume`,
-`close` (closes the frozen apps now), `panel`, `config`, `version`.
+Во вкладке «Сети» можно сохранить проверенную домашнюю или офисную сеть как доверенную. SafeNet сверяет данные шлюза и подсети, чтобы распознать её при подключении.
 
-The menu can pause protection for a fixed time or until SafeNet restarts.
+### Выберите, что делать при заморозке
 
-## Test mode
+Откройте **Настройки → Защита**, чтобы задать время ожидания, действие по таймеру и поведение без интернета. Приложения, замороженные из-за отсутствия сети, остаются на паузе без отсчёта до закрытия. При восстановлении связи SafeNet проверит новый адрес.
 
-`SAFENET_FAKE_IP=1.2.3.4,RU` replaces every IP lookup with that answer (window badge
-"ТЕСТОВЫЙ РЕЖИМ"); `SAFENET_FAKE_OFFLINE=1` simulates no network; `SAFENET_CONFIG_DIR=<dir>`
-uses another settings directory (always set it in test mode so the real
-`~/Library/Application Support/SafeNet` is not used).
+Во время заморозки можно продлить ожидание или закрыть приложения прямо из меню. Для временного отключения защиты есть «Пауза» на выбранное время или до перезапуска SafeNet.
 
-Test runs leave one preferences file (the panel window frame only): from the bundle
-`~/Library/Preferences/local.safenet.app.plist` (`defaults delete local.safenet.app`), from the
-bare binary `~/Library/Preferences/SafeNetApp.plist` (`defaults delete SafeNetApp`).
+### Настройте интерфейс и запуск
 
-Known limits worth knowing when testing: the watchdog runs the same executable, so
-`killall -9 SafeNetApp` kills it too and frozen apps stay stopped until SafeNet is started again
-(its start-up reconcile resumes them); closing sends SIGCONT then SIGTERM and lets the app run for
-up to `close_timeout` (5 s) before SIGKILL; any `utun` interface (Tailscale too) counts as a tunnel
-(affects only the DNS heuristic and the "VPN" label); only one SafeNet instance runs per settings
-directory (`safenet.lock`).
+SafeNet может следовать теме macOS или использовать выбранную светлую либо тёмную тему. Настраиваются цвет акцента, плотность интерфейса и вид строки меню. При демонстрации экрана можно оставить там только значок или страну. В журнале время отображается в системном или выбранном часовом поясе. Автозапуск при входе включается в настройках.
+
+## Диагностика сети
+
+Откройте «Проверка» и нажмите «Проверить на утечки». SafeNet покажет ответы каждого сервиса внешнего IP, результаты геолокации, проверку DNS и IPv6 и адреса, которые видят поддерживаемые ИИ-сервисы. Проверку можно запустить без списка защищаемых программ.
+
+Если IP-сервисы видят разные адреса, часть запросов может идти по другому маршруту. Для Claude, ChatGPT, Codex и Perplexity SafeNet дополнительно проверяет маршрут к серверам самих сервисов. Если VPN работает через системный прокси, некоторые программы могут обходить его. SafeNet показывает предупреждение, когда видит такой прокси.
+
+В «Журнале» можно найти причину заморозки, увидеть, когда программа возобновилась, и отфильтровать историю по типам событий. Там же счётчики заморозок, возобновлений после успешной проверки и закрытий.
+
+## Скриншоты
+
+SafeNet 1.0.7 на демонстрационных данных. Нажмите на скриншот, чтобы открыть его в полном размере.
+
+| Обзор | Проверка на утечки |
+| :---: | :---: |
+| <img src="docs/media/overview.webp" width="420" alt="Состояние защиты, внешний IP и результат каждой проверки"> | <img src="docs/media/check.webp" width="420" alt="Ответы сервисов внешнего IPv4 и баз геолокации"> |
+
+| Приложения | Журнал событий |
+| :---: | :---: |
+| <img src="docs/media/apps.webp" width="420" alt="Программы с переключателями защиты и отдельными правилами"> | <img src="docs/media/journal.webp" width="420" alt="Счётчики, фильтры и история событий"> |
+
+<details>
+<summary>Разрешённые адреса, доверенные сети, настройки и меню</summary>
+
+| Разрешённые адреса и страны | Доверенные сети |
+| :---: | :---: |
+| <img src="docs/media/allowed.webp" width="420" alt="Разрешённые страны, IP-адреса и подсети"> | <img src="docs/media/networks.webp" width="420" alt="Данные текущей сети и список доверенных сетей"> |
+
+| Тёмная тема | Светлая тема |
+| :---: | :---: |
+| <img src="docs/media/settings.webp" width="420" alt="Настройки заморозки и проверок в тёмной теме"> | <img src="docs/media/settings-light.webp" width="420" alt="Те же настройки в светлой теме"> |
+
+<p align="center">
+  <img src="docs/media/menu.webp" width="270" alt="Меню SafeNet с обратным отсчётом до закрытия замороженных приложений">
+</p>
+
+</details>
+
+## Частые вопросы
+
+**Почему приложения заморозились сразу после добавления?** Проверьте список «Разрешено» и отдельные правила приложения. При пустом списке SafeNet держит выбранные программы на паузе без отсчёта до закрытия.
+
+**Можно ли защитить Safari или отдельную вкладку?** Правила применяются к процессам целого приложения. Системные программы из `/System`, в том числе Safari и «Почта», SafeNet пропускает.
+
+**Что делать, если провайдер проверки IP не ответил?** В «Проверке» видно, какой сервис пропустил запрос или вернул ошибку. В разделе «Защита» можно выбрать, какие IP-сервисы участвуют в проверке и сколько ответов должны совпасть. Адрес и страна определяются отдельно.
+
+**Где лежат правила и журнал?** В `~/Library/Application Support/SafeNet/`. Настройки хранятся в `config.yaml`, события — в `events.jsonl`. SafeNet может подхватывать изменения YAML во время работы.
+
+**Как поставить обновление?** Откройте «Настройки» → «Система», найдите «Обновления» и нажмите «Проверить сейчас». Можно получать уведомления, включить автоматическую установку или отключить проверки. Приложение проверяет подпись и контрольную сумму скачанного обновления.
+
+## Приватность и поддержка
+
+У SafeNet нет телеметрии. Внешние запросы используются для определения IP и страны, диагностики маршрутов поддерживаемых ИИ-сервисов и проверки обновлений через GitHub. Настройки и история остаются на Mac.
+
+[Сообщить о проблеме](https://github.com/orleony/safenet/issues/new) · [Подробная инструкция](Resources/ПРОЧТИ-МЕНЯ.txt) · [Сборка и CLI](docs/development.md)
+
+<details>
+<summary>English quick start</summary>
+
+SafeNet is a macOS 13+ menu-bar app that freezes selected apps when network checks fail. If the connection returns and your rules pass, those apps resume. You can choose what happens when the timer expires and set a different timeout for each app.
+
+Download `SafeNet-<version>.zip` from the [latest release](https://github.com/orleony/safenet/releases/latest), move `SafeNet.app` to Applications, and open the panel. Add your VPN IP addresses or countries under «Разрешено» before enabling protection for apps under «Приложения». Keep your VPN’s kill switch enabled for network-level traffic blocking.
+
+[Build and CLI documentation](docs/development.md)
+
+</details>

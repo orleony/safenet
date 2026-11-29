@@ -1,31 +1,163 @@
 <Window x:Class="SafeNet.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SafeNet"
-        Width="460"
-        SizeToContent="Height"
-        ResizeMode="CanMinimize"
-        WindowStartupLocation="CenterScreen"
-        FocusManager.FocusedElement="{Binding ElementName=CheckButton}"
-        Language="ru-RU">
-    <StackPanel Margin="24">
-        <TextBlock Text="Диагностика сети" FontSize="24" FontWeight="SemiBold" />
-        <TextBlock Text="Внешний IP и страна по данным country.is."
-                   Margin="0,6,0,20" TextWrapping="Wrap" />
+        Title="SafeNet" Icon="Assets/SafeNet.png" Width="760" Height="478"
+        MinWidth="600" MinHeight="410" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Canvas}" Foreground="{DynamicResource PrimaryText}"
+        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Language="ru-RU">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="44" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
 
-        <Label x:Name="IpLabel" Content="Внешний IP" Target="{Binding ElementName=IpValue}" Padding="0,0,0,4" />
-        <TextBox x:Name="IpValue" Text="—" IsReadOnly="True"
-                 AutomationProperties.LabeledBy="{Binding ElementName=IpLabel}" />
+        <Border Background="{DynamicResource Header}" Padding="24,0">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <Image Source="Assets/SafeNet.png" Width="22" Height="22" />
+                    <TextBlock Text="SafeNet" FontSize="16" FontWeight="SemiBold" Margin="7,0,0,1"
+                               VerticalAlignment="Center" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Pending}" Margin="0,1,6,0" />
+                    <TextBlock Text="Защита в разработке" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
-        <Label x:Name="CountryLabel" Content="Код страны" Target="{Binding ElementName=CountryValue}"
-               Margin="0,12,0,0" Padding="0,0,0,4" />
-        <TextBox x:Name="CountryValue" Text="—" IsReadOnly="True"
-                 AutomationProperties.LabeledBy="{Binding ElementName=CountryLabel}" />
+        <TabControl x:Name="PanelTabs" Grid.Row="1" ItemContainerStyle="{StaticResource PanelTabStyle}">
+            <TabControl.Template>
+                <ControlTemplate TargetType="TabControl">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="38" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <Border Background="{DynamicResource Header}" BorderBrush="{DynamicResource Hairline}"
+                                BorderThickness="0,0,0,1">
+                            <TabPanel IsItemsHost="True" Margin="24,0" KeyboardNavigation.TabIndex="0" />
+                        </Border>
+                        <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="1"
+                                          ContentSource="SelectedContent" />
+                    </Grid>
+                </ControlTemplate>
+            </TabControl.Template>
 
-        <Button x:Name="CheckButton" Content="Проверить IP" Click="CheckIp"
-                HorizontalAlignment="Left" Margin="0,20,0,0" MinHeight="34" Padding="14,4"
-                IsDefault="True" />
-        <TextBlock x:Name="StatusText" Text="Режим диагностики" TextWrapping="Wrap"
-                   Margin="0,12,0,0" AutomationProperties.LiveSetting="Polite" />
-    </StackPanel>
+            <TabItem AutomationProperties.Name="Обзор">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"
+                              Data="F0 M 8,1 L 14,3.4 L 14,8.2 C 14,11.4 11.7,14.1 8,15.4 C 4.3,14.1 2,11.4 2,8.2 L 2,3.4 Z M 8,2.7 L 8,13.7 C 11,12.4 12.5,10.4 12.5,8.2 L 12.5,4.4 Z" />
+                        <TextBlock Text="Обзор" Margin="7,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,19,24,25">
+                        <Grid>
+                            <Border HorizontalAlignment="Left" Width="470" Margin="-24,-14,0,-12"
+                                    Background="{DynamicResource StatusHalo}" IsHitTestVisible="False" />
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource Pending}" Margin="0,1,9,0" />
+                                    <TextBlock Text="Режим диагностики" FontWeight="SemiBold" FontSize="17" />
+                                </StackPanel>
+                                <TextBox Text="{Binding Address, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                         AutomationProperties.Name="Внешний IP" FontSize="36" FontWeight="SemiBold"
+                                         FontFamily="Segoe UI Variable Display, Segoe UI"
+                                         Background="Transparent" Foreground="{DynamicResource PrimaryText}"
+                                         BorderThickness="0" Padding="0" Margin="0,2,0,0" />
+                                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                    <Path Width="14" Height="14" VerticalAlignment="Center" Stretch="Uniform"
+                                          Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.25"
+                                          Data="M 7,1 A 6,6 0 1 1 6.99,1 M 1.2,7 H 12.8 M 7,1 C 3.6,4 3.6,10 7,13 C 10.4,10 10.4,4 7,1" />
+                                    <TextBlock Text="{Binding Country}" Foreground="{DynamicResource SecondaryText}"
+                                               Margin="7,0,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Style="{StaticResource PanelCard}" Margin="0,20,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="177" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.ColumnSpan="2" Text="Проверки" FontWeight="SemiBold"
+                                           FontSize="16" Margin="0,0,0,7" />
+                                <TextBlock Grid.Row="1" Text="Внешний IP" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Result}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="2" Text="Результат проверки" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Status}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="3" Text="Последняя проверка" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CheckedAt}" Style="{StaticResource RowValue}" />
+                            </Grid>
+                        </Border>
+
+                        <WrapPanel Margin="0,14,0,0">
+                            <Button Content="Проверить сейчас" Click="CheckIp" IsEnabled="{Binding CanCheck}"
+                                    Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
+                            <Button Content="Скопировать IP" Click="CopyAddress" IsEnabled="{Binding HasAddress}"
+                                    Style="{StaticResource ActionButton}" Margin="0,0,0,4" />
+                        </WrapPanel>
+                        <TextBlock x:Name="OverviewNotice" Text="{Binding Notice}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Foreground="{DynamicResource SecondaryText}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <TabItem AutomationProperties.Name="Проверка">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" StrokeThickness="1.4"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}"
+                              Data="M 2,2 H 1.5 V 5 C 1.5,9 7.5,9 7.5,5 V 2 H 7 M 4.5,8.2 V 10.5 C 4.5,16 12.5,16 12.5,10.5 V 8 M 12.5,5.5 A 1.3,1.3 0 1 1 12.49,5.5" />
+                        <TextBlock Text="Проверка" Margin="7,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="24,20,24,25">
+                        <TextBlock Text="Проверка подключения" FontSize="23" FontWeight="SemiBold" />
+                        <TextBlock Text="Сервис country.is показывает внешний IP и страну для текущего маршрута."
+                                   Margin="0,5,0,12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" />
+                        <Button Content="Проверить сейчас" Click="CheckIp" IsEnabled="{Binding CanCheck}"
+                                Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
+                        <Border Style="{StaticResource PanelCard}" Margin="0,16,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="133" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.ColumnSpan="2" Text="api.country.is" FontSize="16"
+                                           FontWeight="SemiBold" Margin="0,0,0,7" />
+                                <TextBlock Grid.Row="1" Text="Внешний IP" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Result}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="2" Text="Страна" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Country}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="3" Text="Время проверки" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CheckedAt}" Style="{StaticResource RowValue}" />
+                            </Grid>
+                        </Border>
+                        <TextBlock x:Name="CheckNotice" Text="{Binding Status}" TextWrapping="Wrap"
+                                   AutomationProperties.LiveSetting="Polite" Margin="0,12,0,0"
+                                   Foreground="{DynamicResource SecondaryText}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+        </TabControl>
+    </Grid>
 </Window>

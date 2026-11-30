@@ -7,9 +7,9 @@ namespace SafeNet;
 
 internal static class WindowsTheme
 {
-    internal static void Apply(ResourceDictionary resources)
+    internal static void Apply(ResourceDictionary resources, SafeNetSettings settings)
     {
-        var dark = ThemeSetting("AppsUseLightTheme") is 0;
+        var dark = settings.Theme == "dark" || (settings.Theme == "system" && ThemeSetting("AppsUseLightTheme") is 0);
         var highContrast = SystemParameters.HighContrast;
 
         void Set(string key, string light, string darkValue, Color systemColor)
@@ -26,12 +26,18 @@ internal static class WindowsTheme
         Set("PrimaryText", "#1D1D1F", "#F4F4F2", SystemColors.WindowTextColor);
         Set("SecondaryText", "#636366", "#AAA9A6", SystemColors.WindowTextColor);
         Set("Hairline", "#DCDCE4", "#343434", SystemColors.WindowTextColor);
-        Set("Accent", "#0071E3", "#4C9AFF", SystemColors.HighlightColor);
-        Set("AccentText", "#005DBB", "#8FBBFF", SystemColors.HighlightTextColor);
-        Set("AccentFill", "#E3EEFF", "#22314A", SystemColors.HighlightColor);
-        Set("AccentStroke", "#BECFEA", "#32466B", SystemColors.HighlightColor);
+        var accent = SelectAccent(settings.Accent, dark);
+        var canvas = ((SolidColorBrush)resources["Canvas"]).Color;
+        var ink = ((SolidColorBrush)resources["PrimaryText"]).Color;
+        Color accentText = Blend(accent, ink, dark ? 0.46 : 0.36);
+        Set("Accent", accent.ToString(), accent.ToString(), SystemColors.HighlightColor);
+        Set("AccentText", accentText.ToString(), accentText.ToString(), SystemColors.HighlightTextColor);
+        Set("AccentFill", Blend(accent, canvas, 0.84).ToString(), Blend(accent, canvas, 0.84).ToString(), SystemColors.HighlightColor);
+        Set("AccentStroke", Blend(accent, canvas, 0.62).ToString(), Blend(accent, canvas, 0.62).ToString(), SystemColors.HighlightColor);
         Set("ButtonFill", "#ECECF1", "#262626", SystemColors.WindowColor);
         Set("Pending", "#8D5300", "#FFB454", SystemColors.WindowTextColor);
+        Set("Active", "#257648", "#54D6A1", SystemColors.WindowTextColor);
+        Set("Danger", "#A9262D", "#FF7777", SystemColors.WindowTextColor);
         Set("CaptionTint", "#D8F0F0F5", "#D3181818", SystemColors.WindowColor);
         Set("CaptionClose", "#A4262C", "#B83138", SystemColors.HighlightColor);
         Set("CaptionCloseText", "#FFFFFF", "#FFFFFF", SystemColors.HighlightTextColor);
@@ -43,13 +49,13 @@ internal static class WindowsTheme
         resources["CaptionSolid"] = caption;
 
         var halo = new RadialGradientBrush(
-            highContrast ? Colors.Transparent : Color.FromArgb(dark ? (byte)38 : (byte)20, 76, 154, 255),
+            highContrast ? Colors.Transparent : Color.FromArgb(dark ? (byte)38 : (byte)20, accent.R, accent.G, accent.B),
             Colors.Transparent);
         halo.Freeze();
         resources["StatusHalo"] = halo;
     }
 
-    internal static bool TryEnableCaptionBackdrop(nint handle)
+    internal static bool TryEnableCaptionBackdrop(nint handle, SafeNetSettings settings)
     {
         if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
             return false;
@@ -59,7 +65,7 @@ internal static class WindowsTheme
         const int noBackdrop = 1;
         const int desktopAcrylic = 3;
         bool useGlass = !SystemParameters.HighContrast && ThemeSetting("EnableTransparency") is not 0;
-        int dark = ThemeSetting("AppsUseLightTheme") is 0 ? 1 : 0;
+        int dark = settings.Theme == "dark" || (settings.Theme == "system" && ThemeSetting("AppsUseLightTheme") is 0) ? 1 : 0;
         int backdrop = useGlass ? desktopAcrylic : noBackdrop;
         _ = DwmSetWindowAttribute(handle, useImmersiveDarkMode, ref dark, sizeof(int));
         return DwmSetWindowAttribute(handle, systemBackdropType, ref backdrop, sizeof(int)) >= 0 && useGlass;
@@ -67,6 +73,28 @@ internal static class WindowsTheme
 
     private static object? ThemeSetting(string name) =>
         Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", name, 1);
+
+    private static Color SelectAccent(string name, bool dark)
+    {
+        if (name.Length == 7 && name[0] == '#' && name.AsSpan(1).ToString().All(Uri.IsHexDigit))
+            return (Color)ColorConverter.ConvertFromString(name);
+
+        string hex = name switch
+        {
+            "violet" => dark ? "#8B7BFF" : "#6A55E0",
+            "orange" => dark ? "#FF8A4C" : "#C4560F",
+            "pink" => dark ? "#FF5C9A" : "#D6246E",
+            "neutral" => dark ? "#DEDEDB" : "#3A3A3C",
+            _ => dark ? "#4C9AFF" : "#0071E3"
+        };
+        return (Color)ColorConverter.ConvertFromString(hex);
+    }
+
+    private static Color Blend(Color first, Color second, double weight)
+    {
+        byte Mix(byte left, byte right) => (byte)Math.Round(left * (1 - weight) + right * weight);
+        return Color.FromRgb(Mix(first.R, second.R), Mix(first.G, second.G), Mix(first.B, second.B));
+    }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, ref int value, int size);

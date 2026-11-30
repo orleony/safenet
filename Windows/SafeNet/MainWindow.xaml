@@ -2,8 +2,9 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-        Title="SafeNet" Icon="Assets/SafeNet.png" Width="760" Height="500"
-        MinWidth="600" MinHeight="410" WindowStartupLocation="CenterScreen"
+        xmlns:local="clr-namespace:SafeNet"
+        Title="SafeNet" Icon="Assets/SafeNet.png" Width="860" Height="580"
+        MinWidth="700" MinHeight="420" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize" Background="Transparent" UseLayoutRounding="True"
         Foreground="{DynamicResource PrimaryText}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Language="ru-RU">
@@ -25,8 +26,8 @@
                                VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" Fill="{DynamicResource Pending}" Margin="0,1,6,0" />
-                    <TextBlock Text="Защита в разработке" FontSize="12" />
+                    <Ellipse Width="6" Height="6" Style="{StaticResource ProtectionDot}" Margin="0,1,6,0" />
+                    <TextBlock Text="{Binding GuardStatus}" FontSize="12" MaxWidth="205" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                     <Button Style="{StaticResource CaptionButton}" Click="Minimize"
@@ -108,8 +109,8 @@
                                     Background="{DynamicResource StatusHalo}" IsHitTestVisible="False" />
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
-                                    <Ellipse Width="8" Height="8" Fill="{DynamicResource Pending}" Margin="0,1,9,0" />
-                                    <TextBlock Text="Режим диагностики" FontWeight="SemiBold" FontSize="17" />
+                                    <Ellipse Width="8" Height="8" Style="{StaticResource ProtectionDot}" Margin="0,1,9,0" />
+                                    <TextBlock Text="{Binding GuardStatus}" FontWeight="SemiBold" FontSize="17" />
                                 </StackPanel>
                                 <TextBox Text="{Binding Address, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                                          AutomationProperties.Name="Внешний IP" FontSize="40" FontWeight="SemiBold"
@@ -126,7 +127,9 @@
                             </StackPanel>
                         </Grid>
 
-                        <Border Style="{StaticResource PanelCard}" Margin="0,20,0,0">
+                        <TextBlock Text="{Binding GuardDetail}" Foreground="{DynamicResource SecondaryText}"
+                                   TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <Border Style="{StaticResource PanelCard}" Margin="0,16,0,0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="177" />
@@ -137,32 +140,60 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <TextBlock Grid.ColumnSpan="2" Text="Проверки" FontWeight="SemiBold"
                                            FontSize="16" Margin="0,0,0,7" />
-                                <TextBlock Grid.Row="1" Text="Сервисы внешнего IP" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding SourceSummary}" Style="{StaticResource RowValue}" />
-                                <TextBlock Grid.Row="2" Text="Результат проверки" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Status}" Style="{StaticResource RowValue}" />
-                                <TextBlock Grid.Row="3" Text="Последняя проверка" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CheckedAt}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="1" Text="Сеть" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding NetworkStatus}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="2" Text="IPv6" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Ipv6Status}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="3" Text="DNS" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DnsStatus}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="4" Text="Маршруты сервисов" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding RouteStatus}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="5" Text="Результат проверки" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Status}" Style="{StaticResource RowValue}" />
+                                <TextBlock Grid.Row="6" Text="Последняя проверка" Style="{StaticResource RowLabel}" />
+                                <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding CheckedAt}" Style="{StaticResource RowValue}" />
                             </Grid>
                         </Border>
 
                         <WrapPanel Margin="0,14,0,0">
+                            <Button Content="{Binding PauseLabel}" Click="TogglePause"
+                                    Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
                             <Button Content="Проверить сейчас" Click="CheckIp" IsEnabled="{Binding CanCheck}"
                                     Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
                             <Button Content="Скопировать IP" Click="CopyAddress" IsEnabled="{Binding HasAddress}"
                                     Style="{StaticResource ActionButton}" Margin="0,0,0,4" />
                         </WrapPanel>
+                        <WrapPanel Margin="0,2,0,0" Visibility="{Binding HasFrozen, Converter={StaticResource BooleanVisibility}}">
+                            <Button Content="Разрешить этот IP" Click="AllowCurrent" IsEnabled="{Binding HasAddress}"
+                                    Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
+                            <Button Content="Продлить" Click="ExtendFreeze" Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
+                            <Button Content="Закрыть сейчас" Click="CloseFrozen" Style="{StaticResource ActionButton}" />
+                        </WrapPanel>
                         <TextBlock x:Name="OverviewNotice" Text="{Binding Notice}" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite"
                                    Foreground="{DynamicResource SecondaryText}" />
+                        <TextBlock Text="{Binding ConfigIssue}" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource Pending}" />
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem AutomationProperties.Name="Проверка">
+            <TabItem Header="Приложения">
+                <local:ProtectionTabs x:Name="AppsPanel" Section="Applications" />
+            </TabItem>
+            <TabItem Header="Разрешено">
+                <local:ProtectionTabs x:Name="AllowedPanel" Section="Allowed" />
+            </TabItem>
+            <TabItem Header="Сети">
+                <local:ProtectionTabs x:Name="NetworksPanel" Section="Networks" />
+            </TabItem>
+            <TabItem x:Name="CheckTab" AutomationProperties.Name="Проверка">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" StrokeThickness="1.4"
@@ -174,38 +205,41 @@
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <StackPanel Margin="24,20,24,25">
-                        <TextBlock Text="Проверка подключения" FontSize="23" FontWeight="SemiBold" />
-                        <TextBlock Text="Ответы сервисов показывают, по каким внешним адресам они видят SafeNet."
+                        <TextBlock Text="Проверка сети и утечек" FontSize="23" FontWeight="SemiBold" />
+                        <TextBlock Text="Ответы IP-сервисов, геолокация, IPv6, DNS и маршруты до поддерживаемых сервисов."
                                    Margin="0,5,0,12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" />
-                        <Button Content="Проверить сейчас" Click="CheckIp" IsEnabled="{Binding CanCheck}"
+                        <Button Content="Проверить на утечки" Click="DeepCheck" IsEnabled="{Binding CanCheck}"
                                 Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
                         <Border Style="{StaticResource PanelCard}" Margin="0,16,0,0">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="156" />
-                                    <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <TextBlock Grid.ColumnSpan="2" Text="Внешний IP по сервисам" FontSize="16"
-                                           FontWeight="SemiBold" Margin="0,0,0,7" />
-                                <TextBlock Grid.Row="1" Text="country.is" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CountryIs}" Style="{StaticResource RowValue}" />
-                                <TextBlock Grid.Row="2" Text="Cloudflare" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Cloudflare}" Style="{StaticResource RowValue}" />
-                                <TextBlock Grid.Row="3" Text="Время проверки" Style="{StaticResource RowLabel}" />
-                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CheckedAt}" Style="{StaticResource RowValue}" />
-                            </Grid>
+                            <StackPanel>
+                                <TextBlock Text="Результаты по сервисам" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,7" />
+                                <ItemsControl ItemsSource="{Binding CheckRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="190" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource RowValue}" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </Border>
                         <TextBlock x:Name="CheckNotice" Text="{Binding Status}" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite" Margin="0,12,0,0"
                                    Foreground="{DynamicResource SecondaryText}" />
                     </StackPanel>
                 </ScrollViewer>
+            </TabItem>
+            <TabItem Header="Журнал">
+                <local:ProtectionTabs x:Name="JournalPanel" Section="Journal" />
+            </TabItem>
+            <TabItem Header="Настройки">
+                <local:ProtectionTabs x:Name="SettingsPanel" Section="Settings" />
             </TabItem>
         </TabControl>
     </Grid>

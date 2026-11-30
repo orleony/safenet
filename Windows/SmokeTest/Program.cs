@@ -1,0 +1,148 @@
+using System.Diagnostics;
+using System.Text.Json;
+using SafeNet;
+
+if (args is ["--heartbeat", string output])
+{
+    while (true)
+    {
+        File.AppendAllText(output, ".");
+        await Task.Delay(150);
+    }
+}
+
+if (!OperatingSystem.IsWindows() || args is not [string folder] || Environment.ProcessPath is not { } fixture)
+{
+    Console.Error.WriteLine("Run on Windows with the path to an extracted SafeNet build.");
+    return 2;
+}
+
+string executable = Path.Combine(Path.GetFullPath(folder), "SafeNet.exe");
+if (!File.Exists(executable) || !Path.GetFileName(fixture).Equals("SmokeTest.exe", StringComparison.OrdinalIgnoreCase))
+{
+    Console.Error.WriteLine("SafeNet.exe or the SmokeTest apphost is missing.");
+    return 2;
+}
+
+string temporary = Directory.CreateTempSubdirectory("SafeNet-smoke-").FullName;
+string heartbeat = Path.Combine(temporary, "heartbeat");
+string config = Path.Combine(temporary, "config.json");
+string pipe = CommandPipe.NameFor(temporary);
+Process? target = null;
+Process? app = null;
+
+try
+{
+    SetRules("NL");
+    target = Process.Start(Launch(fixture, "--heartbeat", heartbeat))!;
+    await UntilAsync(() => Length() > 2, "fixture heartbeat");
+
+    var info = Launch(executable, "--background");
+    info.Environment["SAFENET_CONFIG_DIR"] = temporary;
+    info.Environment["SAFENET_FAKE_IP"] = "203.0.113.21,GB";
+    app = Process.Start(info)!;
+
+    await WaitForFrozenAsync();
+    await ConfirmStoppedAsync();
+    Console.WriteLine("PASS freezes exactly the selected fixture on a disallowed IP");
+
+    var allowed = await CommandPipe.SendAsync(pipe, ["allow", "GB"]);
+    if (allowed.Code != 0)
+        throw new InvalidOperationException(allowed.Text);
+    long prior = Length();
+    await UntilAsync(() => Length() > prior + 2, "resume after allow");
+    Console.WriteLine("PASS CLI allow releases the fixture");
+
+    SetRules("NL");
+    await WaitForFrozenAsync();
+    await ConfirmStoppedAsync();
+    Console.WriteLine("PASS config file reload reapplies protection");
+
+    prior = Length();
+    app.Kill(entireProcessTree: false);
+    await app.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+    await UntilAsync(() => Length() > prior + 2, "watchdog resume after crash");
+    Console.WriteLine("PASS watchdog resumes the fixture after SafeNet exits abruptly");
+    return 0;
+}
+finally
+{
+    KillIfRunning(app);
+    KillIfRunning(target);
+    try { Directory.Delete(temporary, recursive: true); }
+    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+}
+
+void SetRules(string allowed)
+{
+    var contents = JsonSerializer.Serialize(new
+    {
+        apps = new[] { new { path = fixture, name = "SafeNet test fixture", enabled = true } },
+        allowed,
+        onTimeout = "KeepFrozen",
+        graceSeconds = 600
+    });
+    string pending = config + ".tmp";
+    File.WriteAllText(pending, contents);
+    File.Move(pending, config, overwrite: true);
+}
+
+long Length() => File.Exists(heartbeat) ? new FileInfo(heartbeat).Length : 0;
+
+async Task WaitForFrozenAsync()
+{
+    var timer = Stopwatch.StartNew();
+    while (timer.Elapsed < TimeSpan.FromSeconds(20))
+    {
+        var reply = await CommandPipe.SendAsync(pipe, ["status"]);
+        if (reply.Code == 0 && reply.Text.Contains("Приложения заморожены", StringComparison.Ordinal))
+            return;
+        if (app?.HasExited == true)
+            throw new InvalidOperationException("SafeNet exited before reporting protection.");
+        await Task.Delay(200);
+    }
+    throw new TimeoutException("SafeNet did not report a freeze for the fixture.");
+}
+
+async Task ConfirmStoppedAsync()
+{
+    await Task.Delay(250);
+    long before = Length();
+    await Task.Delay(900);
+    if (target?.HasExited != false || Length() != before)
+        throw new InvalidOperationException("The fixture must be alive and its heartbeat must stop.");
+}
+
+static async Task UntilAsync(Func<bool> condition, string description)
+{
+    var timer = Stopwatch.StartNew();
+    while (timer.Elapsed < TimeSpan.FromSeconds(15))
+    {
+        if (condition())
+            return;
+        await Task.Delay(100);
+    }
+    throw new TimeoutException(description);
+}
+
+static ProcessStartInfo Launch(string path, params string[] parameters)
+{
+    var start = new ProcessStartInfo(path) { UseShellExecute = false, CreateNoWindow = true };
+    foreach (string parameter in parameters)
+        start.ArgumentList.Add(parameter);
+    return start;
+}
+
+static void KillIfRunning(Process? process)
+{
+    if (process is null)
+        return;
+    using (process)
+    {
+        if (!process.HasExited)
+        {
+            process.Kill(entireProcessTree: false);
+            process.WaitForExit(5000);
+        }
+    }
+}

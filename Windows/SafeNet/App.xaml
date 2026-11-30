@@ -5,6 +5,21 @@
              ShutdownMode="OnExplicitShutdown"
              ThemeMode="System">
     <Application.Resources>
+        <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
+        <Style x:Key="ProtectionDot" TargetType="Ellipse">
+            <Setter Property="Fill" Value="{DynamicResource SecondaryText}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
+                    <Setter Property="Fill" Value="{DynamicResource Active}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
+                    <Setter Property="Fill" Value="{DynamicResource Pending}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
+                    <Setter Property="Fill" Value="{DynamicResource Danger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <Style x:Key="CaptionButton" TargetType="Button">
             <Setter Property="Width" Value="34" />
             <Setter Property="Height" Value="30" />
@@ -52,7 +67,7 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Grid Margin="0,0,22,0" Background="Transparent">
+                        <Grid Margin="0,0,15,0" Background="Transparent">
                             <Border x:Name="Line" VerticalAlignment="Bottom" Height="2"
                                     CornerRadius="1" Background="Transparent" />
                             <ContentPresenter ContentSource="Header"

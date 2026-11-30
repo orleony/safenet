@@ -14,7 +14,7 @@ internal sealed class IpRefresh
         request?.Cancel();
     }
 
-    internal async Task RunAsync(Func<CancellationToken, Task<NetworkReport>> check, Action<NetworkReport> publish)
+    internal async Task RunAsync<T>(Func<CancellationToken, Task<T>> check, Action<T> publish)
     {
         if (IsRunning)
             return;

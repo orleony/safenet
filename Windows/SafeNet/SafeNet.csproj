@@ -2,6 +2,7 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <Version>1.0.7</Version>
     <UseWPF>true</UseWPF>
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationIcon>Assets/SafeNet.ico</ApplicationIcon>
@@ -14,5 +15,9 @@
     <Using Remove="System.Drawing" />
     <Resource Include="Assets/SafeNet.png" />
     <EmbeddedResource Include="Assets/SafeNet.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(SafeNetWindowsUpdateFeed)' != '' and '$(SafeNetWindowsUpdateKey)' != ''">
+    <AssemblyMetadata Include="SafeNetWindowsUpdateFeed" Value="$(SafeNetWindowsUpdateFeed)" />
+    <AssemblyMetadata Include="SafeNetWindowsUpdateKey" Value="$(SafeNetWindowsUpdateKey)" />
   </ItemGroup>
 </Project>

@@ -14,6 +14,12 @@ SafeNet защищает выбранные приложения по прави
 Крестик скрывает окно, а защита выбранных приложений продолжает работать. Чтобы
 полностью выйти, выберите «Выйти из SafeNet» в меню иконки в области уведомлений.
 
+## Скачать сборку с GitHub
+
+Откройте последний успешный запуск сборки для ветки `win`. В разделе
+**Artifacts** скачайте `SafeNet-Windows-x64.zip`. Для скачивания войдите в GitHub.
+[Сборки Windows](https://github.com/orleony/safenet/actions/workflows/windows.yml?query=branch%3Awin+is%3Asuccess)
+
 ## Запуск сборки
 
 Распакуйте папку целиком и откройте `SafeNet.exe`. Сборке x64 нужен .NET Desktop Runtime

@@ -1,0 +1,56 @@
+name: SafeNet Windows x64
+
+on:
+  push:
+    branches: [win]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      - name: Check out Windows branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install .NET 10
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build the app and CLI
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows'
+          dotnet publish Windows/SafeNet/SafeNet.csproj -c Release -r win-x64 --no-self-contained -o $output -warnaserror -p:DebugType=None
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet publish Windows/SafeNet.Cli/SafeNet.Cli.csproj -c Release -r win-x64 --no-self-contained -o $output -warnaserror -p:DebugType=None
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Verify protection on Windows
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows'
+          dotnet run --project Windows/SmokeTest/SmokeTest.csproj -c Release -- $output
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Create Windows ZIP
+        shell: pwsh
+        run: |
+          $output = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows'
+          $archive = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows-x64.zip'
+          Compress-Archive -LiteralPath $output -DestinationPath $archive
+
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/SafeNet-Windows-x64.zip
+          archive: false
+          if-no-files-found: error

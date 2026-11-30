@@ -25,6 +25,8 @@ if (!File.Exists(executable) || !Path.GetFileName(fixture).Equals("SmokeTest.exe
 }
 
 string temporary = Directory.CreateTempSubdirectory("SafeNet-smoke-").FullName;
+string fixtureDirectory = Path.Combine(temporary, "fixture");
+string fixtureExecutable = Path.Combine(fixtureDirectory, Path.GetFileName(fixture));
 string heartbeat = Path.Combine(temporary, "heartbeat");
 string config = Path.Combine(temporary, "config.json");
 string pipe = CommandPipe.NameFor(temporary);
@@ -35,8 +37,12 @@ Task<string>? appErrors = null;
 try
 {
     Console.WriteLine("Starting the disposable fixture");
+    // SafeNet matches the executable path. Protect a copy so the test runner stays outside the rule.
+    Directory.CreateDirectory(fixtureDirectory);
+    foreach (var name in new[] { "SmokeTest.exe", "SmokeTest.dll", "SmokeTest.deps.json", "SmokeTest.runtimeconfig.json" })
+        File.Copy(Path.Combine(AppContext.BaseDirectory, name), Path.Combine(fixtureDirectory, name));
     SetRules("NL");
-    target = Process.Start(Launch(fixture, "--heartbeat", heartbeat))!;
+    target = Process.Start(Launch(fixtureExecutable, "--heartbeat", heartbeat))!;
     await UntilAsync(() => Length() > 2, "fixture heartbeat");
 
     Console.WriteLine("Starting SafeNet with isolated rules");
@@ -94,7 +100,7 @@ void SetRules(string allowed)
 {
     var contents = JsonSerializer.Serialize(new
     {
-        apps = new[] { new { path = fixture, name = "SafeNet test fixture", enabled = true } },
+        apps = new[] { new { path = fixtureExecutable, name = "SafeNet test fixture", enabled = true } },
         allowed,
         onTimeout = "KeepFrozen",
         graceSeconds = 600

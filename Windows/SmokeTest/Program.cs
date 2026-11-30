@@ -30,6 +30,7 @@ string config = Path.Combine(temporary, "config.json");
 string pipe = CommandPipe.NameFor(temporary);
 Process? target = null;
 Process? app = null;
+Task<string>? appErrors = null;
 
 try
 {
@@ -40,7 +41,10 @@ try
     var info = Launch(executable, "--background");
     info.Environment["SAFENET_CONFIG_DIR"] = temporary;
     info.Environment["SAFENET_FAKE_IP"] = "203.0.113.21,GB";
+    info.Environment["DOTNET_DISABLE_GUI_ERRORS"] = "1";
+    info.RedirectStandardError = true;
     app = Process.Start(info)!;
+    appErrors = app.StandardError.ReadToEndAsync();
 
     await WaitForFrozenAsync();
     await ConfirmStoppedAsync();
@@ -98,7 +102,10 @@ async Task WaitForFrozenAsync()
         if (reply.Code == 0 && reply.Text.Contains("Приложения заморожены", StringComparison.Ordinal))
             return;
         if (app?.HasExited == true)
-            throw new InvalidOperationException("SafeNet exited before reporting protection.");
+        {
+            string details = appErrors is null ? "" : await appErrors;
+            throw new InvalidOperationException($"SafeNet exited before reporting protection (0x{app.ExitCode:X8}). {details}");
+        }
         await Task.Delay(200);
     }
     throw new TimeoutException("SafeNet did not report a freeze for the fixture.");

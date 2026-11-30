@@ -35,12 +35,16 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify protection on Windows
+        timeout-minutes: 2
         shell: pwsh
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows'
           $since = Get-Date
           dotnet --list-runtimes
-          dotnet run --project Windows/SmokeTest/SmokeTest.csproj -c Release -- $output
+          $smoke = Join-Path $env:RUNNER_TEMP 'SafeNet-Smoke'
+          dotnet publish Windows/SmokeTest/SmokeTest.csproj -c Release -r win-x64 --no-self-contained -o $smoke -warnaserror
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & (Join-Path $smoke 'SmokeTest.exe') $output
           $result = $LASTEXITCODE
           if ($result -ne 0) {
             Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ID = 1000, 1026; StartTime = $since } -ErrorAction SilentlyContinue |

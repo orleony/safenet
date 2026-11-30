@@ -34,10 +34,12 @@ Task<string>? appErrors = null;
 
 try
 {
+    Console.WriteLine("Starting the disposable fixture");
     SetRules("NL");
     target = Process.Start(Launch(fixture, "--heartbeat", heartbeat))!;
     await UntilAsync(() => Length() > 2, "fixture heartbeat");
 
+    Console.WriteLine("Starting SafeNet with isolated rules");
     var info = Launch(executable, "--background");
     info.Environment["SAFENET_CONFIG_DIR"] = temporary;
     info.Environment["SAFENET_FAKE_IP"] = "203.0.113.21,GB";
@@ -46,11 +48,12 @@ try
     app = Process.Start(info)!;
     appErrors = app.StandardError.ReadToEndAsync();
 
+    Console.WriteLine("Waiting for the fixture to freeze");
     await WaitForFrozenAsync();
     await ConfirmStoppedAsync();
     Console.WriteLine("PASS freezes exactly the selected fixture on a disallowed IP");
 
-    var opened = await CommandPipe.SendAsync(pipe, ["panel"]);
+    var opened = await SendAsync("panel");
     if (opened.Code != 0)
         throw new InvalidOperationException(opened.Text);
     await UntilAsync(() =>
@@ -60,7 +63,7 @@ try
     }, "visible SafeNet panel");
     Console.WriteLine("PASS opens the SafeNet panel through its normal CLI command");
 
-    var allowed = await CommandPipe.SendAsync(pipe, ["allow", "GB"]);
+    var allowed = await SendAsync("allow", "GB");
     if (allowed.Code != 0)
         throw new InvalidOperationException(allowed.Text);
     long prior = Length();
@@ -106,9 +109,11 @@ long Length() => File.Exists(heartbeat) ? new FileInfo(heartbeat).Length : 0;
 async Task WaitForFrozenAsync()
 {
     var timer = Stopwatch.StartNew();
+    CommandReply? lastReply = null;
     while (timer.Elapsed < TimeSpan.FromSeconds(20))
     {
-        var reply = await CommandPipe.SendAsync(pipe, ["status"]);
+        var reply = await SendAsync("status");
+        lastReply = reply;
         if (reply.Code == 0 && reply.Text.Contains("Приложения заморожены", StringComparison.Ordinal))
             return;
         if (app?.HasExited == true)
@@ -118,8 +123,11 @@ async Task WaitForFrozenAsync()
         }
         await Task.Delay(200);
     }
-    throw new TimeoutException("SafeNet did not report a freeze for the fixture.");
+    throw new TimeoutException($"SafeNet did not report a freeze for the fixture. {lastReply?.Text}");
 }
+
+Task<CommandReply> SendAsync(params string[] command) =>
+    CommandPipe.SendAsync(pipe, command).WaitAsync(TimeSpan.FromSeconds(6));
 
 async Task ConfirmStoppedAsync()
 {

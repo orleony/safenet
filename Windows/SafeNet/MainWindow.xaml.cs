@@ -264,15 +264,7 @@ public partial class MainWindow : Window
     {
         if (code is null)
             return null;
-        try
-        {
-            var region = new RegionInfo(code);
-            return $"{region.DisplayName} · {code}";
-        }
-        catch (ArgumentException)
-        {
-            return code;
-        }
+        return CountryNames.Name(code) is { } name ? $"{name} · {code}" : code;
     }
 
     private void UpdateDisplay(Display next, string? announcement = null)

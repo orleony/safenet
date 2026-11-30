@@ -644,23 +644,22 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
 
     private static Choice[] BuildCountryChoices()
     {
-        var regions = CultureInfo.GetCultures(CultureTypes.SpecificCultures)
-            .Select(culture => new RegionInfo(culture.Name))
-            .Where(region => IsCountry(region.TwoLetterISORegionName))
-            .DistinctBy(region => region.TwoLetterISORegionName)
-            .OrderBy(region => region.DisplayName);
-        return [.. regions.Select(region => new Choice(region.DisplayName + " · " + region.TwoLetterISORegionName,
-            region.TwoLetterISORegionName))];
+        var russian = StringComparer.Create(CultureInfo.GetCultureInfo("ru-RU"), ignoreCase: true);
+        return [.. CountryNames.Codes
+            .Select(code => (Code: code, Name: CountryNames.Name(code)!))
+            .OrderBy(country => country.Name, russian)
+            .Select(country => new Choice(country.Name + " · " + country.Code, country.Code))];
     }
 
     private static string CountryName(string code)
     {
-        try { return new RegionInfo(code).DisplayName; }
-        catch (ArgumentException) { return "Страна"; }
+        return CountryNames.Name(code) ?? "Страна";
     }
 
     private static bool IsKnownCountry(string code)
     {
+        if (CountryNames.IsKnown(code))
+            return true;
         try { return string.Equals(new RegionInfo(code).TwoLetterISORegionName, code, StringComparison.Ordinal); }
         catch (ArgumentException) { return false; }
     }
@@ -690,7 +689,11 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     private void Notify([CallerMemberName] string? propertyName = null) =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
 
-    public sealed record Choice(string Label, string Value);
+    public sealed record Choice(string Label, string Value)
+    {
+        // Screen readers read list items through ToString(): the label, not the record dump.
+        public override string ToString() => Label;
+    }
     public sealed class ServiceChoice(string name, bool enabled)
     {
         public string Name { get; } = name;

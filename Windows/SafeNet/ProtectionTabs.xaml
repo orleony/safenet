@@ -518,7 +518,7 @@
             </TextBlock.Style>
         </TextBlock>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ContentControl x:Name="SectionHost" Margin="24,20,24,25" HorizontalContentAlignment="Stretch" />
+            <ContentPresenter x:Name="SectionHost" Margin="24,20,24,25" />
         </ScrollViewer>
     </Grid>
 </UserControl>

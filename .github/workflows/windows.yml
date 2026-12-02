@@ -25,6 +25,9 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Verify IP refresh and tray placement
+        run: dotnet run --project Windows/LogicTest/LogicTest.csproj -c Release -warnaserror
+
       - name: Build the app and CLI
         shell: pwsh
         run: |
@@ -34,12 +37,13 @@ jobs:
           dotnet publish Windows/SafeNet.Cli/SafeNet.Cli.csproj -c Release -r win-x64 --no-self-contained -o $output -warnaserror -p:DebugType=None
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Verify protection on Windows
-        timeout-minutes: 2
+      - name: Verify protection and interface on Windows
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $output = Join-Path $env:RUNNER_TEMP 'SafeNet-Windows'
           $since = Get-Date
+          $env:SAFENET_SCREENSHOTS_DIR = Join-Path $env:RUNNER_TEMP 'SafeNet-Previews'
           dotnet --list-runtimes
           $smoke = Join-Path $env:RUNNER_TEMP 'SafeNet-Smoke'
           dotnet publish Windows/SmokeTest/SmokeTest.csproj -c Release -r win-x64 --no-self-contained -o $smoke -warnaserror
@@ -52,6 +56,14 @@ jobs:
               Format-List TimeCreated, Message
             exit $result
           }
+
+      - name: Upload Windows screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SafeNet-Windows-previews
+          path: ${{ runner.temp }}/SafeNet-Previews/*.png
+          if-no-files-found: warn
 
       - name: Create Windows ZIP
         shell: pwsh

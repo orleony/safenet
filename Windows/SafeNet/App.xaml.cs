@@ -11,6 +11,7 @@ public partial class App : Application
     private Forms.ContextMenuStrip? trayMenu;
     private Icon? trayIcon;
     private MainWindow? panel;
+    private TrayPopup? quickMenu;
     private Mutex? instance;
     private bool ownsInstance;
     private readonly CancellationTokenSource stopping = new();
@@ -65,7 +66,7 @@ public partial class App : Application
         tray.MouseClick += (_, args) =>
         {
             if (args.Button == Forms.MouseButtons.Left)
-                panel.Open();
+                OpenQuickMenu(toggle: true);
         };
         panel.TrayStatusChanged += text =>
         {
@@ -86,6 +87,18 @@ public partial class App : Application
         panel.Start(background: e.Args is ["--background"]);
         _ = CommandPipe.ListenAsync(pipe, args => Dispatcher.InvokeAsync(() => panel.RunCommand(args)).Task, stopping.Token);
         WindowsUpdates.SignalReady(e.Args);
+    }
+
+    internal void OpenQuickMenu(bool toggle = false)
+    {
+        if (panel is null)
+            return;
+
+        quickMenu ??= new TrayPopup(panel);
+        if (toggle && quickMenu.IsVisible)
+            quickMenu.Hide();
+        else
+            quickMenu.OpenAtCursor();
     }
 
     internal void Quit()

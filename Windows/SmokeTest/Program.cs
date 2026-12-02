@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Text.Json;
 using SafeNet;
 
@@ -33,6 +34,7 @@ string pipe = CommandPipe.NameFor(temporary);
 Process? target = null;
 Process? app = null;
 Task<string>? appErrors = null;
+string? screenshots = Environment.GetEnvironmentVariable("SAFENET_SCREENSHOTS_DIR");
 
 try
 {
@@ -69,6 +71,24 @@ try
     }, "visible SafeNet panel");
     Console.WriteLine("PASS opens the SafeNet panel through its normal CLI command");
 
+    nint panel = app.MainWindowHandle;
+    await InspectorSmoke.VerifyTabsAsync(panel);
+    Console.WriteLine("PASS all seven inspector tabs select and display their actual content");
+    await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-dark.png", dark: true);
+
+    await InspectorSmoke.HidePanelAsync(panel);
+    var menu = await SendAsync("menu");
+    if (menu.Code != 0)
+        throw new InvalidOperationException(menu.Text);
+    await InspectorSmoke.VerifyQuickMenuAsync(app.Id, panel, screenshots);
+    Console.WriteLine("PASS opens the frozen quick menu and reopens the inspector from it");
+
+    if (!string.IsNullOrWhiteSpace(screenshots))
+    {
+        SetRules("NL", theme: "light");
+        await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-light.png", dark: false);
+    }
+
     var allowed = await SendAsync("allow", "GB");
     if (allowed.Code != 0)
         throw new InvalidOperationException(allowed.Text);
@@ -96,12 +116,13 @@ finally
     catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
 }
 
-void SetRules(string allowed)
+void SetRules(string allowed, string theme = "dark")
 {
     var contents = JsonSerializer.Serialize(new
     {
         apps = new[] { new { path = fixtureExecutable, name = "SafeNet test fixture", enabled = true } },
         allowed,
+        theme,
         onTimeout = "KeepFrozen",
         graceSeconds = 600
     });

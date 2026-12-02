@@ -5,7 +5,7 @@ using SafeNet;
 Console.OutputEncoding = new UTF8Encoding(false);
 if (args.Length == 0 || args is ["--help"] or ["help"])
 {
-    Console.WriteLine("SafeNet: status | allow [IP | сеть/CIDR | страна] | pause [15m | 90s | restart] | resume | close | panel | config | version");
+    Console.WriteLine("SafeNet: status | allow [IP | сеть/CIDR | страна] | pause [15m | 90s | restart] | resume | close | panel | menu | config | version");
     return 0;
 }
 if (args is ["version"])

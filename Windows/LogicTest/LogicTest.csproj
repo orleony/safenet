@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../SafeNet/CommandPipe.cs" Link="CommandPipe.cs" />
+    <Compile Include="../SafeNet/DiagnosticsNetwork.cs" Link="DiagnosticsNetwork.cs" />
+    <Compile Include="../SafeNet/DiagnosticsProbe.cs" Link="DiagnosticsProbe.cs" />
+    <Compile Include="../SafeNet/NetworkProbe.cs" Link="NetworkProbe.cs" />
+    <Compile Include="../SafeNet/ProtectionPolicy.cs" Link="ProtectionPolicy.cs" />
+    <Compile Include="../SafeNet/SettingsModel.cs" Link="SettingsModel.cs" />
+    <Compile Include="../SafeNet/TrayPlacement.cs" Link="TrayPlacement.cs" />
+  </ItemGroup>
+</Project>

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:SafeNet"
-        Title="SafeNet" Icon="Assets/SafeNet.png" Width="860" Height="580"
+        Title="SafeNet" Icon="Assets/SafeNet.png" Width="800" Height="565"
         MinWidth="700" MinHeight="420" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize" Background="Transparent" UseLayoutRounding="True"
         Foreground="{DynamicResource PrimaryText}"
@@ -25,7 +25,7 @@
                     <TextBlock Text="SafeNet" FontSize="16" FontWeight="SemiBold" Margin="7,0,0,1"
                                VerticalAlignment="Center" />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,124,0">
                     <Ellipse Width="6" Height="6" Style="{StaticResource ProtectionDot}" Margin="0,1,6,0" />
                     <TextBlock Text="{Binding GuardStatus}" FontSize="12" MaxWidth="205" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -73,7 +73,7 @@
             </Grid>
         </Border>
 
-        <TabControl x:Name="PanelTabs" Grid.Row="1" BorderThickness="0" Padding="0"
+        <TabControl x:Name="PanelTabs" AutomationProperties.AutomationId="InspectorTabs" Grid.Row="1" BorderThickness="0" Padding="0"
                     ItemContainerStyle="{StaticResource PanelTabStyle}">
             <TabControl.Template>
                 <ControlTemplate TargetType="TabControl">
@@ -84,7 +84,7 @@
                         </Grid.RowDefinitions>
                         <Border Background="{DynamicResource Header}" BorderBrush="{DynamicResource Hairline}"
                                 BorderThickness="0,0,0,1">
-                            <TabPanel IsItemsHost="True" Margin="24,0" KeyboardNavigation.TabIndex="0" />
+                            <UniformGrid Columns="7" IsItemsHost="True" Margin="16,0" KeyboardNavigation.TabIndex="0" />
                         </Border>
                         <Border Grid.Row="1" Background="{DynamicResource Canvas}">
                             <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
@@ -93,7 +93,7 @@
                 </ControlTemplate>
             </TabControl.Template>
 
-            <TabItem AutomationProperties.Name="Обзор">
+            <TabItem AutomationProperties.Name="Обзор" AutomationProperties.AutomationId="OverviewTab">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center"
@@ -103,32 +103,63 @@
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Margin="24,19,24,25">
+                    <StackPanel Margin="24,19,24,25" MaxWidth="900">
                         <Grid>
                             <Border HorizontalAlignment="Left" Width="470" Margin="-24,-14,0,-12"
-                                    Background="{DynamicResource StatusHalo}" IsHitTestVisible="False" />
+                                    Style="{StaticResource StatusHaloBorder}" IsHitTestVisible="False" />
                             <StackPanel>
                                 <StackPanel Orientation="Horizontal">
                                     <Ellipse Width="8" Height="8" Style="{StaticResource ProtectionDot}" Margin="0,1,9,0" />
                                     <TextBlock Text="{Binding GuardStatus}" FontWeight="SemiBold" FontSize="17" />
                                 </StackPanel>
-                                <TextBox Text="{Binding Address, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
-                                         AutomationProperties.Name="Внешний IP" FontSize="40" FontWeight="SemiBold"
-                                         FontFamily="Segoe UI Variable Display, Segoe UI"
-                                         Background="Transparent" Foreground="{DynamicResource PrimaryText}"
-                                         BorderThickness="0" Padding="0" Margin="0,2,0,0" />
+                                <Viewbox HorizontalAlignment="Left" StretchDirection="DownOnly" Margin="0,2,0,0">
+                                    <TextBox Text="{Binding Address, Mode=OneWay}" Style="{StaticResource AddressDisplay}"
+                                             AutomationProperties.Name="Внешний IP" FontSize="43" />
+                                </Viewbox>
                                 <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                     <Path Width="14" Height="14" VerticalAlignment="Center" Stretch="Uniform"
                                           Stroke="{DynamicResource SecondaryText}" StrokeThickness="1.25"
                                           Data="M 7,1 A 6,6 0 1 1 6.99,1 M 1.2,7 H 12.8 M 7,1 C 3.6,4 3.6,10 7,13 C 10.4,10 10.4,4 7,1" />
-                                    <TextBlock Text="{Binding Country}" Foreground="{DynamicResource SecondaryText}"
+                                    <TextBlock Text="{Binding NetworkFacts}" Foreground="{DynamicResource SecondaryText}"
                                                Margin="7,0,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </Grid>
 
+                        <TextBlock Text="{Binding AllowedSummary}" Foreground="{DynamicResource SecondaryText}"
+                                   TextWrapping="Wrap" Margin="0,7,0,0" />
+                        <Border Style="{StaticResource FrozenCard}" Margin="0,13,0,0"
+                                Visibility="{Binding NeedsAllowSetup, Converter={StaticResource BooleanVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="Выберите разрешённые страны или IP" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Разрешить текущую страну" Click="AllowCurrentCountry"
+                                            Style="{StaticResource PrimaryButton}" Margin="0,0,8,4"
+                                            Visibility="{Binding CanAllowCurrentCountry, Converter={StaticResource BooleanVisibility}}" />
+                                    <Button Content="Открыть «Разрешено»" Click="OpenAllowed"
+                                            Style="{StaticResource ActionButton}" Margin="0,0,0,4" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                         <TextBlock Text="{Binding GuardDetail}" Foreground="{DynamicResource SecondaryText}"
-                                   TextWrapping="Wrap" Margin="0,8,0,0" />
+                                   TextWrapping="Wrap" Margin="0,6,0,0"
+                                   Visibility="{Binding Paused, Converter={StaticResource BooleanVisibility}}" />
+                        <Border Style="{StaticResource FrozenCard}" Margin="0,13,0,0"
+                                Visibility="{Binding HasFrozen, Converter={StaticResource BooleanVisibility}}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding GuardDetail}" TextWrapping="Wrap" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding FreezeCountdown}" FontSize="21" FontWeight="SemiBold" Margin="0,3,0,0"
+                                           Visibility="{Binding HasCountdown, Converter={StaticResource BooleanVisibility}}" />
+                                <WrapPanel Margin="0,8,0,0">
+                                    <Button Content="Разрешить этот IP" Click="AllowCurrent" IsEnabled="{Binding HasAddress}"
+                                            Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
+                                    <Button Content="Продлить" Click="ExtendFreeze" IsEnabled="{Binding HasCountdown}"
+                                            Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
+                                    <Button Content="Закрыть сейчас" Click="CloseFrozen" IsEnabled="{Binding CanCloseFrozen}"
+                                            Style="{StaticResource DangerButton}" Margin="0,0,0,4" />
+                                </WrapPanel>
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource PanelCard}" Margin="0,16,0,0">
                             <Grid>
                                 <Grid.ColumnDefinitions>
@@ -162,18 +193,12 @@
                         </Border>
 
                         <WrapPanel Margin="0,14,0,0">
-                            <Button Content="{Binding PauseLabel}" Click="TogglePause"
+                            <Button Content="{Binding OverviewPauseLabel}" Click="TogglePause" IsEnabled="{Binding CanPause}"
                                     Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
                             <Button Content="Проверить сейчас" Click="CheckIp" IsEnabled="{Binding CanCheck}"
                                     Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
                             <Button Content="Скопировать IP" Click="CopyAddress" IsEnabled="{Binding HasAddress}"
                                     Style="{StaticResource ActionButton}" Margin="0,0,0,4" />
-                        </WrapPanel>
-                        <WrapPanel Margin="0,2,0,0" Visibility="{Binding HasFrozen, Converter={StaticResource BooleanVisibility}}">
-                            <Button Content="Разрешить этот IP" Click="AllowCurrent" IsEnabled="{Binding HasAddress}"
-                                    Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
-                            <Button Content="Продлить" Click="ExtendFreeze" Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
-                            <Button Content="Закрыть сейчас" Click="CloseFrozen" Style="{StaticResource ActionButton}" />
                         </WrapPanel>
                         <TextBlock x:Name="OverviewNotice" Text="{Binding Notice}" TextWrapping="Wrap"
                                    AutomationProperties.LiveSetting="Polite"
@@ -184,16 +209,34 @@
                 </ScrollViewer>
             </TabItem>
 
-            <TabItem Header="Приложения">
+            <TabItem AutomationProperties.AutomationId="AppsTab" AutomationProperties.Name="Приложения">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource TabGlyph}" Data="M 2,2 H 6 V 6 H 2 Z M 9,2 H 13 V 6 H 9 Z M 2,9 H 6 V 13 H 2 Z M 9,9 H 13 V 13 H 9 Z" />
+                        <TextBlock Text="Приложения" Margin="6,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
                 <local:ProtectionTabs x:Name="AppsPanel" Section="Applications" />
             </TabItem>
-            <TabItem Header="Разрешено">
+            <TabItem x:Name="AllowedTabItem" AutomationProperties.AutomationId="AllowedTab" AutomationProperties.Name="Разрешено">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource TabGlyph}" Data="M 7.5,1.3 A 6.2,6.2 0 1 1 7.49,1.3 M 4.5,7.5 L 6.6,9.5 L 10.6,5.1" />
+                        <TextBlock Text="Разрешено" Margin="6,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
                 <local:ProtectionTabs x:Name="AllowedPanel" Section="Allowed" />
             </TabItem>
-            <TabItem Header="Сети">
+            <TabItem AutomationProperties.AutomationId="NetworksTab" AutomationProperties.Name="Сети">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource TabGlyph}" Data="M 1,5 Q 7.5,-1 14,5 M 3,8 Q 7.5,3.8 12,8 M 5,10.7 Q 7.5,8.5 10,10.7 M 7.5,13 L 7.6,13" />
+                        <TextBlock Text="Сети" Margin="6,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
                 <local:ProtectionTabs x:Name="NetworksPanel" Section="Networks" />
             </TabItem>
-            <TabItem x:Name="CheckTab" AutomationProperties.Name="Проверка">
+            <TabItem x:Name="CheckTab" AutomationProperties.AutomationId="CheckTab" AutomationProperties.Name="Проверка">
                 <TabItem.Header>
                     <StackPanel Orientation="Horizontal">
                         <Path Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" StrokeThickness="1.4"
@@ -204,41 +247,86 @@
                     </StackPanel>
                 </TabItem.Header>
                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <StackPanel Margin="24,20,24,25">
-                        <TextBlock Text="Проверка сети и утечек" FontSize="23" FontWeight="SemiBold" />
-                        <TextBlock Text="Ответы IP-сервисов, геолокация, IPv6, DNS и маршруты до поддерживаемых сервисов."
+                    <StackPanel Margin="24,20,24,25" MaxWidth="900">
+                        <TextBlock Text="Проверка на утечки" FontSize="23" FontWeight="SemiBold" />
+                        <TextBlock Text="Проверяет внешний IP отдельно у каждого выбранного сервиса, геолокацию, IPv6, DNS и маршруты до пяти ИИ-сервисов."
+                                   MaxWidth="615" HorizontalAlignment="Left"
                                    Margin="0,5,0,12" TextWrapping="Wrap" Foreground="{DynamicResource SecondaryText}" />
-                        <Button Content="Проверить на утечки" Click="DeepCheck" IsEnabled="{Binding CanCheck}"
-                                Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" />
-                        <Border Style="{StaticResource PanelCard}" Margin="0,16,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Результаты по сервисам" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,7" />
-                                <ItemsControl ItemsSource="{Binding CheckRows}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid>
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="190" />
-                                                    <ColumnDefinition Width="*" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding Label}" Style="{StaticResource RowLabel}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource RowValue}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Border>
-                        <TextBlock x:Name="CheckNotice" Text="{Binding Status}" TextWrapping="Wrap"
-                                   AutomationProperties.LiveSetting="Polite" Margin="0,12,0,0"
-                                   Foreground="{DynamicResource SecondaryText}" />
+                        <WrapPanel>
+                            <Button Content="Проверить на утечки" Click="DeepCheck" IsEnabled="{Binding CanCheck}"
+                                    Style="{StaticResource PrimaryButton}" Margin="0,0,9,0" />
+                            <TextBlock x:Name="CheckNotice" Text="{Binding Status}" TextWrapping="Wrap"
+                                       AutomationProperties.LiveSetting="Polite" VerticalAlignment="Center"
+                                       Foreground="{DynamicResource SecondaryText}" />
+                        </WrapPanel>
+                        <ItemsControl ItemsSource="{Binding CheckGroups}" Margin="0,15,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PanelCard}" Margin="0,0,0,12">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,6" />
+                                            <ItemsControl ItemsSource="{Binding Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <DockPanel Margin="0,4">
+                                                            <Grid Width="14" Height="14" Margin="0,1,8,0" VerticalAlignment="Top">
+                                                                <Ellipse>
+                                                                    <Ellipse.Style>
+                                                                        <Style TargetType="Ellipse">
+                                                                            <Setter Property="Fill" Value="{DynamicResource Pending}" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                                                                                    <Setter Property="Fill" Value="{DynamicResource Active}" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Ellipse.Style>
+                                                                </Ellipse>
+                                                                <Path Stroke="{DynamicResource Canvas}" StrokeThickness="1.25"
+                                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round">
+                                                                    <Path.Style>
+                                                                        <Style TargetType="Path">
+                                                                            <Setter Property="Data" Value="M 7,4 L 7,7.5 M 7,10 L 7,10.2" />
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding IsSuccess}" Value="True">
+                                                                                    <Setter Property="Data" Value="M 4,7 L 6,9 L 10,5" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </Path.Style>
+                                                                </Path>
+                                                            </Grid>
+                                                            <TextBlock TextWrapping="Wrap">
+                                                                <Run Text="{Binding Label, Mode=OneWay}" FontWeight="SemiBold" /><Run Text="  " /><Run Text="{Binding Value, Mode=OneWay}" Foreground="{DynamicResource SecondaryText}" />
+                                                            </TextBlock>
+                                                        </DockPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
             </TabItem>
-            <TabItem Header="Журнал">
+            <TabItem AutomationProperties.AutomationId="JournalTab" AutomationProperties.Name="Журнал">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource TabGlyph}" Data="M 3,1.5 H 12 V 13.5 H 3 Z M 5.4,5 H 9.6 M 5.4,7.5 H 9.6 M 5.4,10 H 8.3" />
+                        <TextBlock Text="Журнал" Margin="6,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
                 <local:ProtectionTabs x:Name="JournalPanel" Section="Journal" />
             </TabItem>
-            <TabItem Header="Настройки">
+            <TabItem AutomationProperties.AutomationId="SettingsTab" AutomationProperties.Name="Настройки">
+                <TabItem.Header>
+                    <StackPanel Orientation="Horizontal">
+                        <Path Style="{StaticResource TabGlyph}" Data="M 1,3 H 4 M 7,3 H 14 M 1,7.5 H 9 M 12,7.5 H 14 M 1,12 H 4 M 7,12 H 14 M 5.5,1.5 A 1.5,1.5 0 1 1 5.49,1.5 M 10.5,6 A 1.5,1.5 0 1 1 10.49,6 M 5.5,10.5 A 1.5,1.5 0 1 1 5.49,10.5" />
+                        <TextBlock Text="Настройки" Margin="6,0,0,0" />
+                    </StackPanel>
+                </TabItem.Header>
                 <local:ProtectionTabs x:Name="SettingsPanel" Section="Settings" />
             </TabItem>
         </TabControl>

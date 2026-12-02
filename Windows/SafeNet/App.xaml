@@ -67,11 +67,14 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="TabItem">
-                        <Grid Margin="0,0,15,0" Background="Transparent">
-                            <Border x:Name="Line" VerticalAlignment="Bottom" Height="2"
-                                    CornerRadius="1" Background="Transparent" />
-                            <ContentPresenter ContentSource="Header"
-                                              VerticalAlignment="Center" Margin="2,0,2,1" />
+                        <Grid Background="Transparent">
+                            <Grid HorizontalAlignment="Center" Margin="5,0">
+                                <Border x:Name="Line" VerticalAlignment="Bottom" Height="2"
+                                        CornerRadius="1" Background="Transparent" />
+                                <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center" Margin="0,0,0,1">
+                                    <ContentPresenter ContentSource="Header" />
+                                </Viewbox>
+                            </Grid>
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
@@ -133,6 +136,58 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="15" />
             <Setter Property="Padding" Value="17,15" />
+        </Style>
+        <Style x:Key="FrozenCard" TargetType="Border" BasedOn="{StaticResource PanelCard}">
+            <Setter Property="Background" Value="{DynamicResource FreezeSurface}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource FreezeStroke}" />
+        </Style>
+        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+            <Setter Property="Background" Value="{DynamicResource DangerFill}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerStroke}" />
+        </Style>
+        <Style x:Key="StatusHaloBorder" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource StatusHalo}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
+                    <Setter Property="Background" Value="{DynamicResource StatusHaloActive}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
+                    <Setter Property="Background" Value="{DynamicResource StatusHaloPending}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
+                    <Setter Property="Background" Value="{DynamicResource StatusHaloDanger}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="AddressDisplay" TargetType="TextBox">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="{TemplateBinding Background}">
+                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TabGlyph" TargetType="Path">
+            <Setter Property="Width" Value="15" />
+            <Setter Property="Height" Value="15" />
+            <Setter Property="Stretch" Value="Uniform" />
+            <Setter Property="StrokeThickness" Value="1.25" />
+            <Setter Property="StrokeStartLineCap" Value="Round" />
+            <Setter Property="StrokeEndLineCap" Value="Round" />
+            <Setter Property="StrokeLineJoin" Value="Round" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
         </Style>
         <Style x:Key="RowLabel" TargetType="TextBlock">
             <Setter Property="FontWeight" Value="SemiBold" />

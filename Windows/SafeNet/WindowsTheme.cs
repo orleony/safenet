@@ -23,6 +23,7 @@ internal static class WindowsTheme
         Set("Canvas", "#FBFBFD", "#101010", SystemColors.WindowColor);
         Set("Header", "#F0F0F5", "#181818", SystemColors.WindowColor);
         Set("Surface", "#F0F0F5", "#1B1B1B", SystemColors.WindowColor);
+        Set("PopoverSurface", "#FCFBFBFD", "#FC1B1B1B", SystemColors.WindowColor);
         Set("PrimaryText", "#1D1D1F", "#F4F4F2", SystemColors.WindowTextColor);
         Set("SecondaryText", "#636366", "#AAA9A6", SystemColors.WindowTextColor);
         Set("Hairline", "#DCDCE4", "#343434", SystemColors.WindowTextColor);
@@ -38,6 +39,10 @@ internal static class WindowsTheme
         Set("Pending", "#8D5300", "#FFB454", SystemColors.WindowTextColor);
         Set("Active", "#257648", "#54D6A1", SystemColors.WindowTextColor);
         Set("Danger", "#A9262D", "#FF7777", SystemColors.WindowTextColor);
+        Set("FreezeSurface", "#FFF4E4", "#30271A", SystemColors.WindowColor);
+        Set("FreezeStroke", "#E5BC87", "#624B2D", SystemColors.WindowTextColor);
+        Set("DangerFill", "#FCEBED", "#392323", SystemColors.WindowColor);
+        Set("DangerStroke", "#EDC2C5", "#654044", SystemColors.WindowTextColor);
         Set("CaptionTint", "#D8F0F0F5", "#D3181818", SystemColors.WindowColor);
         Set("CaptionClose", "#A4262C", "#B83138", SystemColors.HighlightColor);
         Set("CaptionCloseText", "#FFFFFF", "#FFFFFF", SystemColors.HighlightTextColor);
@@ -48,11 +53,19 @@ internal static class WindowsTheme
         caption.Freeze();
         resources["CaptionSolid"] = caption;
 
-        var halo = new RadialGradientBrush(
-            highContrast ? Colors.Transparent : Color.FromArgb(dark ? (byte)38 : (byte)20, accent.R, accent.G, accent.B),
-            Colors.Transparent);
-        halo.Freeze();
-        resources["StatusHalo"] = halo;
+        void SetHalo(string key, Color color, byte opacity)
+        {
+            var start = highContrast ? Colors.Transparent : Color.FromArgb(opacity, color.R, color.G, color.B);
+            var end = Color.FromArgb(0, color.R, color.G, color.B);
+            var halo = new RadialGradientBrush(start, end);
+            halo.Freeze();
+            resources[key] = halo;
+        }
+
+        SetHalo("StatusHalo", accent, dark ? (byte)30 : (byte)18);
+        SetHalo("StatusHaloActive", ((SolidColorBrush)resources["Active"]).Color, dark ? (byte)45 : (byte)24);
+        SetHalo("StatusHaloPending", ((SolidColorBrush)resources["Pending"]).Color, dark ? (byte)42 : (byte)22);
+        SetHalo("StatusHaloDanger", ((SolidColorBrush)resources["Danger"]).Color, dark ? (byte)40 : (byte)21);
     }
 
     internal static bool TryEnableCaptionBackdrop(nint handle, SafeNetSettings settings)

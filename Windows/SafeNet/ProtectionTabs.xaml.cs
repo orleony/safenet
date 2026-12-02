@@ -6,6 +6,8 @@ using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Media;
 using Microsoft.Win32;
 
 namespace SafeNet;
@@ -120,15 +122,33 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
 
     public PreferenceEdit Preferences { get; private set; } = PreferenceEdit.From(new SafeNetSettings());
     public ServiceChoice[] IpServiceOptions { get; private set; } = CreateServiceOptions(new SafeNetSettings().IpServices);
+    public int IpServiceCount => IpServiceOptions.Count(service => service.Enabled);
     public bool CanCheckUpdate { get; private set; }
     public bool CanInstallUpdate { get; private set; }
     public string UpdateStatus { get; private set; } = "";
     public Choice[] TimezoneChoices => Timezones.Value;
+    public string ConfigurationPath { get; } = new SettingsStore().FilePath;
+    public string ProgramVersion { get; } =
+        $"SafeNet, версия {typeof(ProtectionTabs).Assembly.GetName().Version?.ToString(3) ?? "—"}";
+    public string DefaultRuleSummary
+    {
+        get
+        {
+            if (!AllowRules.HasRules(settings.Allowed))
+                return "Заморозка   →   Без таймера закрытия";
+            return settings.OnTimeout switch
+            {
+                TimeoutAction.KeepFrozen => "Заморозка   →   До успешной проверки",
+                TimeoutAction.Resume => $"Заморозка   →   {settings.GraceSeconds} с   →   Разморозка приложений",
+                _ => $"Заморозка   →   {settings.GraceSeconds} с   →   Закрытие приложений"
+            };
+        }
+    }
 
     public Choice[] JournalChoices { get; } =
     [
-        new("Все события", "all"), new("Заморозки", "frozen"), new("Разморозки", "resumed"), new("Закрытия", "closed"),
-        new("Сеть", "network"), new("Утечки и ошибки", "leak"), new("Пауза", "paused")
+        new("Все", "all"), new("Заморозки", "frozen"), new("Разморозки", "resumed"), new("Закрытия", "closed"),
+        new("Сеть", "network"), new("Утечки", "leak"), new("Пауза", "paused")
     ];
     public Choice[] TimeoutChoices { get; } =
     [
@@ -140,7 +160,11 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         new("Предупреждать", nameof(DnsMode.Warn)), new("Замораживать", nameof(DnsMode.Block)), new("Выключена", nameof(DnsMode.Off))
     ];
     public Choice[] ThemeChoices { get; } = [new("Системная", "system"), new("Светлая", "light"), new("Тёмная", "dark")];
-    public string[] AccentChoices { get; } = ["blue", "violet", "orange", "pink", "neutral"];
+    public Choice[] AccentPresets { get; } =
+    [
+        new("Синий", "blue"), new("Фиолетовый", "violet"), new("Оранжевый", "orange"),
+        new("Розовый", "pink"), new("Нейтральный", "neutral")
+    ];
     public Choice[] DensityChoices { get; } = [new("Стандартный", "comfortable"), new("Компактный", "compact")];
     public Choice[] FontChoices { get; } = [new("Системный", "system"), new("Моноширинный", "mono")];
     public Choice[] TrayChoices { get; } = [new("Внешний IP", "ip"), new("Страна", "country"), new("Только значок", "icon")];
@@ -165,8 +189,9 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
             case ProtectionSection.Allowed when previous.Allowed != value.Allowed:
                 var tokens = RuleTokens(value.Allowed);
                 AllowedCountries = [.. tokens.Where(IsCountry).Select(code =>
-                    new Allowance(code, CountryName(code.ToUpperInvariant()) + " · " + code.ToUpperInvariant()))];
-                AllowedAddresses = [.. tokens.Where(rule => !IsCountry(rule)).Select(rule => new Allowance(rule, rule))];
+                    new Allowance(code, CountryName(code.ToUpperInvariant()), "   " + code.ToUpperInvariant()))];
+                AllowedAddresses = [.. tokens.Where(rule => !IsCountry(rule)).Select(rule =>
+                    new Allowance(rule, rule, rule.Contains('/') ? "   подсеть" : "   адрес"))];
                 Notify(nameof(AllowedCountries));
                 Notify(nameof(AllowedAddresses));
                 Notify(nameof(AllowListEmpty));
@@ -183,6 +208,8 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
                 ReloadPreferences();
                 break;
         }
+        if (Section == ProtectionSection.Settings)
+            Notify(nameof(DefaultRuleSummary));
     }
 
     internal void SetAppStates(IReadOnlyDictionary<string, string> byExecutablePath)
@@ -549,7 +576,8 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         JournalRows = [.. journal
             .Where(row => JournalFilter == "all" || JournalFilter == KindGroup(row.Kind))
             .OrderByDescending(row => row.Timestamp).Take(300)
-            .Select(row => new JournalLine(EventTitle(row), row.Detail, row.Timestamp.ToString("dd.MM.yyyy HH:mm:ss", Russian)))];
+            .Select(row => new JournalLine(KindGroup(row.Kind), EventTitle(row), row.Detail,
+                row.Timestamp.ToString("dd MMM yyyy, HH:mm:ss", Russian)))];
         Notify(nameof(JournalRows));
         Notify(nameof(JournalEmpty));
     }
@@ -568,7 +596,7 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         }
 
         string accent = input.Accent.Trim();
-        if (!AccentChoices.Contains(accent, StringComparer.OrdinalIgnoreCase)
+        if (!AccentPresets.Any(choice => string.Equals(choice.Value, accent, StringComparison.OrdinalIgnoreCase))
             && (accent.Length != 7 || accent[0] != '#' || !accent[1..].All(Uri.IsHexDigit)))
         {
             Notice = "Выберите цвет из списка или введите его в формате #RRGGBB.";
@@ -600,12 +628,55 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         ReloadPreferences();
     }
 
+    private void SelectAccent(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ListBox { SelectedValue: string value })
+            Preferences.Accent = value;
+    }
+
+    private void IpServiceChanged(object sender, DataTransferEventArgs e) => Notify(nameof(IpServiceCount));
+
+    private void RevealConfiguration(object sender, RoutedEventArgs e)
+    {
+        var directory = Path.GetDirectoryName(ConfigurationPath);
+        if (!File.Exists(ConfigurationPath) || directory is null)
+        {
+            Notice = "Файл настроек появится после первого сохранения.";
+            return;
+        }
+        try
+        {
+            Process.Start(new ProcessStartInfo(directory) { UseShellExecute = true })?.Dispose();
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception)
+        {
+            Notice = "Не удалось открыть папку настроек в Проводнике.";
+        }
+    }
+
+    private void ArrangeProtectionSettings(object sender, SizeChangedEventArgs e)
+    {
+        if (!e.WidthChanged || sender is not Grid { Children.Count: 2 } grid)
+            return;
+
+        var first = (FrameworkElement)grid.Children[0];
+        var second = (FrameworkElement)grid.Children[1];
+        bool wide = e.NewSize.Width >= 690;
+        Grid.SetColumnSpan(first, wide ? 1 : 2);
+        Grid.SetColumnSpan(second, wide ? 1 : 2);
+        Grid.SetColumn(second, wide ? 1 : 0);
+        Grid.SetRow(second, wide ? 0 : 1);
+        first.Margin = wide ? new Thickness(0, 0, 8, 0) : new Thickness(0, 0, 0, 12);
+        second.Margin = wide ? new Thickness(8, 0, 0, 0) : default;
+    }
+
     private void ReloadPreferences()
     {
         Preferences = PreferenceEdit.From(settings);
         IpServiceOptions = CreateServiceOptions(settings.IpServices);
         Notify(nameof(Preferences));
         Notify(nameof(IpServiceOptions));
+        Notify(nameof(IpServiceCount));
     }
 
     private void CheckUpdate(object sender, RoutedEventArgs e) => CheckForUpdates?.Invoke();
@@ -699,12 +770,15 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         public string Name { get; } = name;
         public bool Enabled { get; set; } = enabled;
     }
-    public sealed record Allowance(string Rule, string Label)
+    public sealed record Allowance(string Rule, string Label, string Detail)
     {
         public string RemoveLabel => "Убрать " + Label;
     }
 
-    public sealed record JournalLine(string Title, string Detail, string When);
+    public sealed record JournalLine(string Kind, string Title, string Detail, string When)
+    {
+        public string Summary => string.IsNullOrEmpty(Detail) ? Title : $"{Title} · {Detail}";
+    }
 
     public sealed class NetworkRow
     {
@@ -712,6 +786,7 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         internal TrustedNetwork Network { get; }
         public string Name => Network.Name;
         public string Description => NetworkDescription(Network);
+        public string RemoveLabel => $"Убрать {Name}";
     }
 
     public sealed class AppRow : INotifyPropertyChanged
@@ -768,8 +843,10 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         };
     }
 
-    public sealed record PreferenceEdit
+    public sealed record PreferenceEdit : INotifyPropertyChanged
     {
+        private string accent = "";
+        public event PropertyChangedEventHandler? PropertyChanged;
         public string GraceSeconds { get; set; } = "";
         public string CloseTimeoutSeconds { get; set; } = "";
         public string OnTimeout { get; set; } = "";
@@ -781,7 +858,17 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         public string CheckIntervalSeconds { get; set; } = "";
         public string PauseMinutes { get; set; } = "";
         public string Theme { get; set; } = "";
-        public string Accent { get; set; } = "";
+        public string Accent
+        {
+            get => accent;
+            set
+            {
+                if (accent == value)
+                    return;
+                accent = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Accent)));
+            }
+        }
         public string Density { get; set; } = "";
         public string TrayDisplay { get; set; } = "";
         public string FontStyle { get; set; } = "";
@@ -802,4 +889,29 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
             StartWithWindows = value.StartWithWindows, Updates = value.Updates.ToString()
         };
     }
+}
+
+public sealed class AccentPreviewConverter : IValueConverter
+{
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+    {
+        string? hex = value switch
+        {
+            "blue" => "#4C9AFF",
+            "violet" => "#8B7BFF",
+            "orange" => "#FF8A4C",
+            "pink" => "#FF5C9A",
+            "neutral" => "#DEDEDB",
+            string text when text.Length == 7 && text[0] == '#' && text[1..].All(Uri.IsHexDigit) => text,
+            _ => null
+        };
+        if (hex is null)
+            return Application.Current?.TryFindResource("Hairline") ?? Brushes.Transparent;
+
+        var preview = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
+        preview.Freeze();
+        return preview;
+    }
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) => Binding.DoNothing;
 }

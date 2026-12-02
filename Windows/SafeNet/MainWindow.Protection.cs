@@ -19,12 +19,13 @@ public partial class MainWindow
     private SafeNetSettings settings;
     private bool sleeping;
     private bool started;
+    private bool quickMenuVisible;
 
     internal event Action<string>? TrayStatusChanged;
     internal event Action<string, string>? Alert;
 
     private bool HasRules => settings.Apps.Any(rule => rule.Enabled);
-    private bool ShouldPoll => started && !canClose && !sleeping && (IsVisible || HasRules);
+    private bool ShouldPoll => started && !canClose && !sleeping && (IsVisible || HasRules || quickMenuVisible);
 
     private ProtectionTabs[] Sections => [AppsPanel, AllowedPanel, NetworksPanel, JournalPanel, SettingsPanel];
 
@@ -68,6 +69,19 @@ public partial class MainWindow
             poll.Start();
             _ = RefreshIpAsync();
         }
+    }
+
+    internal void SetQuickMenuVisible(bool visible)
+    {
+        quickMenuVisible = visible;
+        if (ShouldPoll)
+        {
+            poll.Start();
+            if (visible)
+                _ = RefreshIpAsync();
+        }
+        else
+            StopChecking();
     }
 
     internal void ApplyPreferences()
@@ -243,23 +257,34 @@ public partial class MainWindow
             : "Защита включена";
 
         string detail = first?.Detail ?? "";
+        string countdown = "";
         if (first?.Deadline is { } deadline)
         {
             var remaining = deadline - DateTimeOffset.Now;
             if (remaining < TimeSpan.Zero)
                 remaining = TimeSpan.Zero;
-            detail += $" · Осталось {Math.Floor(remaining.TotalMinutes):00}:{remaining.Seconds:00}";
+            countdown = $"{Math.Floor(remaining.TotalMinutes):00}:{remaining.Seconds:00}";
         }
         if (protection.IsPaused)
             detail = protection.PausedUntil is { } until
                 ? $"До {TimeZoneInfo.ConvertTime(until, Timezone):HH:mm:ss}" : "До перезапуска SafeNet";
 
+        bool needsAllowSetup = settings.Apps.Any(rule => rule.Enabled && !AllowRules.HasRules(rule.Allowed ?? settings.Allowed));
+        bool needsSharedRules = !AllowRules.HasRules(settings.Allowed)
+            && settings.Apps.Any(rule => rule.Enabled && rule.Allowed is null);
         var next = display with
         {
             GuardStatus = title,
             GuardDetail = detail,
+            FreezeCountdown = countdown,
             Paused = protection.IsPaused,
             HasFrozen = first is not null,
+            CanCloseFrozen = protection.CanCloseNow,
+            CanPause = HasRules || protection.IsPaused,
+            NeedsAllowSetup = needsAllowSetup,
+            CanAllowCurrentCountry = needsSharedRules && display.Confirmed?.Country is { Length: 2 },
+            AllowedSummary = AllowedSummary(),
+            OverviewPauseLabel = protection.IsPaused ? "Возобновить" : $"Пауза · {settings.PauseMinutes} мин",
             StatusBrush = failed || closed ? "Danger"
                 : first is not null || closing || protection.IsPaused ? "Pending" : HasRules ? "Active" : "SecondaryText"
         };
@@ -278,6 +303,16 @@ public partial class MainWindow
 
     internal string TraySummary => display.GuardStatus + (display.Ip is { } ip ? $" · {ip}" : "");
     internal bool IsPaused => protection.IsPaused;
+    internal int DefaultPauseMinutes => settings.PauseMinutes;
+
+    private string AllowedSummary()
+    {
+        var entries = settings.Allowed.Split([' ', '\r', '\n', '\t', ',', ';'], StringSplitOptions.RemoveEmptyEntries);
+        var summary = entries.Length == 0 ? "Разрешено · общий список пуст"
+            : "Разрешено · " + string.Join(", ", entries.Take(5)) + (entries.Length > 5 ? $" и ещё {entries.Length - 5}" : "");
+        return settings.Apps.Any(rule => rule.Enabled && rule.Allowed is not null)
+            ? summary + " · есть правила для отдельных приложений" : summary;
+    }
 
     internal void ToggleProtectionPause()
     {
@@ -302,19 +337,30 @@ public partial class MainWindow
 
     private void TogglePause(object sender, RoutedEventArgs e) => ToggleProtectionPause();
 
-    private void ExtendFreeze(object sender, RoutedEventArgs e)
+    internal void ExtendCurrentFreeze()
     {
         protection.Extend(TimeSpan.FromSeconds(settings.GraceSeconds));
         ShowProtection();
     }
 
-    private void CloseFrozen(object sender, RoutedEventArgs e)
+    internal void CloseCurrentFreeze()
     {
         protection.CloseNow();
         ShowProtection();
     }
 
-    private void AllowCurrent(object sender, RoutedEventArgs e) => _ = Allow(display.Ip);
+    internal void AllowCurrentAddress() => _ = Allow(display.Ip);
+
+    private void ExtendFreeze(object sender, RoutedEventArgs e) => ExtendCurrentFreeze();
+    private void CloseFrozen(object sender, RoutedEventArgs e) => CloseCurrentFreeze();
+    private void AllowCurrent(object sender, RoutedEventArgs e) => AllowCurrentAddress();
+    private void OpenAllowed(object sender, RoutedEventArgs e) => AllowedTabItem.IsSelected = true;
+
+    private void AllowCurrentCountry(object sender, RoutedEventArgs e)
+    {
+        if (display.CanAllowCurrentCountry)
+            _ = Allow(display.Confirmed?.Country);
+    }
 
     private CommandReply Allow(string? entry)
     {
@@ -361,6 +407,9 @@ public partial class MainWindow
             case "panel":
                 Open();
                 return new CommandReply(0, "Панель SafeNet открыта.");
+            case "menu":
+                ((App)Application.Current).OpenQuickMenu();
+                return new CommandReply(0, "Меню SafeNet открыто.");
             case "config":
                 return new CommandReply(0, store.FilePath);
             case "version":

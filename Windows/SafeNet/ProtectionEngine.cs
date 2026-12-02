@@ -121,16 +121,24 @@ internal sealed class ProtectionEngine : IDisposable
                 state.Duration = current + duration;
     }
 
+    internal bool CanCloseNow => ClosableRules().Any();
+
     internal void CloseNow()
     {
+        foreach (var rule in ClosableRules())
+            BeginClose(rule, states[rule.Path]);
+    }
+
+    private IEnumerable<AppRule> ClosableRules()
+    {
         if (IsPaused || network?.Online != true)
-            return;
+            yield break;
         foreach (var rule in settings.Apps.Where(rule => rule.Enabled))
         {
             var state = states[rule.Path];
             if (state.Phase is ProtectionPhase.Frozen or ProtectionPhase.FreezeFailed &&
                 state.MatchCount > 0 && MayClose(state.Verdict))
-                BeginClose(rule, state);
+                yield return rule;
         }
     }
 

@@ -43,19 +43,31 @@
                 </Grid>
 
                 <Border Style="{StaticResource FrozenCard}" Margin="0,0,0,12"
+                        Visibility="{Binding NeedsAllowSetup, Converter={StaticResource BooleanVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Выберите разрешённые страны или IP" TextWrapping="Wrap" FontWeight="SemiBold" />
+                        <Button Content="Разрешить текущую страну" Click="AllowCountry" Margin="0,8,0,0"
+                                Style="{StaticResource PrimaryButton}"
+                                Visibility="{Binding CanAllowCurrentCountry, Converter={StaticResource BooleanVisibility}}" />
+                    </StackPanel>
+                </Border>
+                <Border Style="{StaticResource FrozenCard}" Margin="0,0,0,12"
                         Visibility="{Binding HasFrozen, Converter={StaticResource BooleanVisibility}}">
                     <StackPanel>
                         <TextBlock Text="{Binding GuardDetail}" TextWrapping="Wrap" FontWeight="SemiBold"
                                    Foreground="{DynamicResource Pending}" />
                         <TextBlock Text="{Binding FreezeCountdown}" FontSize="20" FontWeight="SemiBold" Margin="0,3,0,6"
+                                   AutomationProperties.AutomationId="QuickFreezeTimer"
                                    Visibility="{Binding HasCountdown, Converter={StaticResource BooleanVisibility}}" />
                         <Button Content="Разрешить этот IP" Click="AllowAddress" IsEnabled="{Binding HasAddress}"
                                 Style="{StaticResource ActionButton}" Margin="0,5,0,0" />
                         <UniformGrid Columns="2" Margin="0,6,0,0">
                             <Button Content="Продлить" Click="Extend" IsEnabled="{Binding HasCountdown}"
-                                    Style="{StaticResource ActionButton}" Margin="0,0,3,0" Padding="9,7" />
+                                    Style="{StaticResource ActionButton}" Margin="0,0,3,0" Padding="9,7"
+                                    AutomationProperties.AutomationId="QuickExtend" />
                             <Button Content="Закрыть сейчас" Click="CloseFrozen" IsEnabled="{Binding CanCloseFrozen}"
-                                    Style="{StaticResource DangerButton}" Margin="3,0,0,0" Padding="9,7" />
+                                    Style="{StaticResource DangerButton}" Margin="3,0,0,0" Padding="9,7"
+                                    AutomationProperties.AutomationId="QuickCloseFrozen" />
                         </UniformGrid>
                     </StackPanel>
                 </Border>

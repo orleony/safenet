@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Automation;
@@ -31,6 +32,8 @@ internal static class InspectorSmoke
         {
             SelectTab(window, id, heading);
             Console.WriteLine($"PASS {id} displays {heading}");
+            if (id == "AppsTab")
+                VerifyAppDiscovery(window);
         }
         SelectTab(window, Tabs[0].Id, Tabs[0].Heading);
     }, TimeSpan.FromSeconds(35));
@@ -62,10 +65,12 @@ internal static class InspectorSmoke
         await CaptureAsync(menuHandle, screenshots, "quick-menu-frozen.png", dark: true);
         await OnAutomationThreadAsync(() =>
         {
-            FindButton(AutomationElement.FromHandle(menuHandle), "QuickOpenPanel").Invoke();
+            var menu = AutomationElement.FromHandle(menuHandle);
+            VerifyFrozenMenuActions(menu);
+            FindButton(menu, "QuickOpenPanel").Invoke();
             WaitFor(() => IsWindowVisible(panel) ? "visible" : null, "inspector reopened by the quick menu button");
             WaitFor(() => IsWindowVisible(menuHandle) ? null : "hidden", "quick menu dismissed after opening inspector");
-        }, TimeSpan.FromSeconds(15));
+        }, TimeSpan.FromSeconds(25));
     }
 
     internal static async Task CaptureAsync(nint window, string? directory, string filename, bool dark)
@@ -105,6 +110,67 @@ internal static class InspectorSmoke
             $"selected {id} with visible heading {heading}");
     }
 
+    private static void VerifyAppDiscovery(AutomationElement panel)
+    {
+        var discovery = WaitFor(() => FindId(panel, "AppDiscovery"), "application discovery expander");
+        if (!discovery.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var item) ||
+            item is not ExpandCollapsePattern expander)
+        {
+            throw new InvalidOperationException("AppDiscovery does not expose ExpandCollapsePattern.");
+        }
+
+        expander.Expand();
+        WaitFor(() => expander.Current.ExpandCollapseState == ExpandCollapseState.Expanded &&
+                      FindId(panel, "DiscoveredApplications") is { } selector &&
+                      selector.Current.ControlType == ControlType.ComboBox && !selector.Current.IsOffscreen
+            ? selector : null, "visible discovered-app selector");
+        expander.Collapse();
+        Console.WriteLine("PASS application discovery expands and shows its selector");
+    }
+
+    private static void VerifyFrozenMenuActions(AutomationElement menu)
+    {
+        var previous = WaitFor(() => ReadCountdown(menu), "visible freeze countdown");
+        // Wait for a fresh timer tick before extending so the baseline does not carry an old display value.
+        var baseline = WaitFor(() => ReadCountdown(menu) is { } sample && sample.Remaining < previous.Remaining
+            ? sample : null, "fresh freeze countdown tick");
+        FindButton(menu, "QuickExtend").Invoke();
+        var extended = WaitFor(() => ReadCountdown(menu) is { } sample && sample.Remaining > baseline.Remaining
+            ? sample : null, "extended freeze countdown");
+        double secondsAdded = (extended.Remaining - baseline.Remaining).TotalSeconds
+            + Stopwatch.GetElapsedTime(baseline.ObservedAt, extended.ObservedAt).TotalSeconds;
+        // The UI reports whole seconds while the monotonic timer keeps subsecond precision.
+        if (Math.Abs(secondsAdded - 60) > 1.25)
+            throw new InvalidOperationException($"Expected a 60-second extension. Observed {secondsAdded:F2} seconds.");
+        Console.WriteLine("PASS quick menu extends the freeze countdown by one minute");
+
+        const string closeId = "QuickCloseFrozen";
+        const string initial = "Закрыть сейчас";
+        var button = WaitFor(() => FindId(menu, closeId) is { } element && element.Current.Name == initial
+            ? element : null, "initial close-button label");
+        var confirmation = Stopwatch.StartNew();
+        GetInvokePattern(button, closeId).Invoke();
+        WaitFor(() => FindId(menu, closeId) is { } element && element.Current.Name == "Точно закрыть?"
+            ? element : null, "close confirmation label after the first click");
+        // Never invoke the button a second time. The fixture must stay alive and suspended.
+        WaitFor(() => FindId(menu, closeId) is { } element && element.Current.Name == initial
+            ? element : null, "close confirmation to expire");
+        if (confirmation.Elapsed.TotalSeconds is < 3.8 or > 6)
+            throw new InvalidOperationException($"Expected confirmation to expire after four seconds. Observed {confirmation.Elapsed.TotalSeconds:F2} seconds.");
+        Console.WriteLine("PASS quick close requires a second click and its confirmation expires");
+    }
+
+    private static CountdownSample? ReadCountdown(AutomationElement menu)
+    {
+        var timer = FindId(menu, "QuickFreezeTimer");
+        if (timer is null || timer.Current.IsOffscreen ||
+            !TimeSpan.TryParseExact(timer.Current.Name, @"mm\:ss", CultureInfo.InvariantCulture, out var remaining))
+            return null;
+        return new CountdownSample(remaining, Stopwatch.GetTimestamp());
+    }
+
+    private sealed record CountdownSample(TimeSpan Remaining, long ObservedAt);
+
     private static QuickWindow? FindQuickMenu(int processId)
     {
         // The WPF tool window is hidden from the taskbar and need not be a desktop UIA tree child.
@@ -133,6 +199,11 @@ internal static class InspectorSmoke
         var button = WaitFor(() => window.FindFirst(TreeScope.Descendants, new AndCondition(
             Named(AutomationElement.AutomationIdProperty, id),
             Named(AutomationElement.ControlTypeProperty, ControlType.Button))), id);
+        return GetInvokePattern(button, id);
+    }
+
+    private static InvokePattern GetInvokePattern(AutomationElement button, string id)
+    {
         if (!button.Current.IsEnabled || button.Current.IsOffscreen ||
             !button.TryGetCurrentPattern(InvokePattern.Pattern, out var item) || item is not InvokePattern invoke)
         {
@@ -141,6 +212,9 @@ internal static class InspectorSmoke
 
         return invoke;
     }
+
+    private static AutomationElement? FindId(AutomationElement window, string id) => window.FindFirst(
+        TreeScope.Descendants, Named(AutomationElement.AutomationIdProperty, id));
 
     private static Func<AutomationElement?> FindText(AutomationElement window, string text)
     {

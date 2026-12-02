@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -15,11 +16,13 @@ public partial class MainWindow
     private readonly ProtectionEngine protection = new();
     private readonly DispatcherTimer protectionClock = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer configDelay = new() { Interval = TimeSpan.FromMilliseconds(350) };
+    private readonly DispatcherTimer closeConfirmation = new() { Interval = TimeSpan.FromSeconds(4) };
     private FileSystemWatcher? configWatcher;
     private SafeNetSettings settings;
     private bool sleeping;
     private bool started;
     private bool quickMenuVisible;
+    private Button? pendingCloseButton;
 
     internal event Action<string>? TrayStatusChanged;
     internal event Action<string, string>? Alert;
@@ -42,6 +45,7 @@ public partial class MainWindow
 
         protection.Activity += RecordEvent;
         protection.ApplySettings(settings);
+        closeConfirmation.Tick += (_, _) => ResetCloseConfirmation();
         protectionClock.Tick += (_, _) =>
         {
             bool wasPaused = protection.IsPaused;
@@ -272,6 +276,9 @@ public partial class MainWindow
         bool needsAllowSetup = settings.Apps.Any(rule => rule.Enabled && !AllowRules.HasRules(rule.Allowed ?? settings.Allowed));
         bool needsSharedRules = !AllowRules.HasRules(settings.Allowed)
             && settings.Apps.Any(rule => rule.Enabled && rule.Allowed is null);
+        bool canCloseFrozen = protection.CanCloseNow;
+        if (!canCloseFrozen)
+            ResetCloseConfirmation();
         var next = display with
         {
             GuardStatus = title,
@@ -279,7 +286,7 @@ public partial class MainWindow
             FreezeCountdown = countdown,
             Paused = protection.IsPaused,
             HasFrozen = first is not null,
-            CanCloseFrozen = protection.CanCloseNow,
+            CanCloseFrozen = canCloseFrozen,
             CanPause = HasRules || protection.IsPaused,
             NeedsAllowSetup = needsAllowSetup,
             CanAllowCurrentCountry = needsSharedRules && display.Confirmed?.Country is { Length: 2 },
@@ -339,24 +346,49 @@ public partial class MainWindow
 
     internal void ExtendCurrentFreeze()
     {
-        protection.Extend(TimeSpan.FromSeconds(settings.GraceSeconds));
+        protection.Extend(TimeSpan.FromMinutes(1));
         ShowProtection();
     }
 
-    internal void CloseCurrentFreeze()
+    internal void ConfirmCloseFrozen(Button button)
     {
-        protection.CloseNow();
-        ShowProtection();
+        if (!protection.CanCloseNow)
+            return;
+
+        bool confirmed = ReferenceEquals(pendingCloseButton, button);
+        ResetCloseConfirmation();
+        if (confirmed)
+        {
+            protection.CloseNow();
+            ShowProtection();
+            return;
+        }
+
+        pendingCloseButton = button;
+        button.Content = "Точно закрыть?";
+        closeConfirmation.Start();
+    }
+
+    internal void ResetCloseConfirmation()
+    {
+        closeConfirmation.Stop();
+        if (pendingCloseButton is { } button)
+        {
+            button.Content = "Закрыть сейчас";
+            pendingCloseButton = null;
+        }
     }
 
     internal void AllowCurrentAddress() => _ = Allow(display.Ip);
 
     private void ExtendFreeze(object sender, RoutedEventArgs e) => ExtendCurrentFreeze();
-    private void CloseFrozen(object sender, RoutedEventArgs e) => CloseCurrentFreeze();
+    private void CloseFrozen(object sender, RoutedEventArgs e) => ConfirmCloseFrozen((Button)sender);
     private void AllowCurrent(object sender, RoutedEventArgs e) => AllowCurrentAddress();
     private void OpenAllowed(object sender, RoutedEventArgs e) => AllowedTabItem.IsSelected = true;
 
-    private void AllowCurrentCountry(object sender, RoutedEventArgs e)
+    private void AllowCurrentCountry(object sender, RoutedEventArgs e) => AllowCurrentCountry();
+
+    internal void AllowCurrentCountry()
     {
         if (display.CanAllowCurrentCountry)
             _ = Allow(display.Confirmed?.Country);

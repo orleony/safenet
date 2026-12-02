@@ -49,6 +49,16 @@ public partial class MainWindow : Window
         };
         NetworkChange.NetworkAddressChanged += NetworkChanged;
         NetworkChange.NetworkAvailabilityChanged += NetworkChanged;
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible)
+                ResetCloseConfirmation();
+        };
+        PanelTabs.SelectionChanged += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, PanelTabs))
+                ResetCloseConfirmation();
+        };
     }
 
     internal void Open(bool checkTab = false)
@@ -281,6 +291,7 @@ public partial class MainWindow : Window
         SystemEvents.PowerModeChanged -= PowerChanged;
         StopChecking();
         protectionClock.Stop();
+        ResetCloseConfirmation();
         configDelay.Stop();
         configWatcher?.Dispose();
         StopUpdates();

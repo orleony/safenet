@@ -275,16 +275,18 @@
                         <TextBlock Text="Выберите исполняемый файл программы, чтобы добавить её в список."
                                    Visibility="{Binding AppsEmpty, Converter={StaticResource BoolVisibility}}"
                                    Style="{StaticResource SectionText}" Margin="0" />
-                        <Expander Header="Выбрать из запущенных" Expanded="LoadRunningApplications" Margin="0,5,0,7">
+                        <Expander Header="Найти приложение" Expanded="LoadDiscoveredApplications" Margin="0,5,0,7"
+                                  AutomationProperties.AutomationId="AppDiscovery">
                             <StackPanel>
                                 <DockPanel Margin="0,7,0,0">
-                                    <Button DockPanel.Dock="Right" Content="Выбрать" Click="ChooseRunningApplication"
+                                    <Button DockPanel.Dock="Right" Content="Выбрать" Click="ChooseDiscoveredApplication"
                                             Style="{StaticResource InlineButton}" Margin="8,0,0,0" />
-                                    <ComboBox ItemsSource="{Binding RunningApplications}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                              SelectedValue="{Binding SelectedRunningApplication}" Style="{StaticResource Picker}"
-                                              AutomationProperties.Name="Запущенные приложения" />
+                                    <ComboBox ItemsSource="{Binding DiscoveredApplications}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                              SelectedValue="{Binding SelectedDiscoveredApplication}" Style="{StaticResource Picker}"
+                                              AutomationProperties.AutomationId="DiscoveredApplications"
+                                              AutomationProperties.Name="Найденные приложения" />
                                 </DockPanel>
-                                <TextBlock Text="{Binding RunningListStatus}" Foreground="{DynamicResource SecondaryText}"
+                                <TextBlock Text="{Binding DiscoveryStatus}" Foreground="{DynamicResource SecondaryText}"
                                            TextWrapping="Wrap" />
                             </StackPanel>
                         </Expander>

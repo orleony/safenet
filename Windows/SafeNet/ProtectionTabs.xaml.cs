@@ -33,7 +33,7 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     private ProtectionJournalRow[] journal = [];
     private string journalFilter = "all";
     private string notice = "";
-    private bool scanningRunningApps;
+    private bool scanningApplications;
 
     internal event Func<SafeNetSettings, string?>? SaveSettings;
     internal event Func<string?>? ClearJournalRequested;
@@ -73,9 +73,9 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     public AppEdit? AppDraft { get; private set; }
     public bool EditingApp => AppDraft is not null;
     public bool AppsEmpty => AppRows.Length == 0;
-    public Choice[] RunningApplications { get; private set; } = [];
-    public string? SelectedRunningApplication { get; set; }
-    public string RunningListStatus { get; private set; } = "";
+    public Choice[] DiscoveredApplications { get; private set; } = [];
+    public string? SelectedDiscoveredApplication { get; set; }
+    public string DiscoveryStatus { get; private set; } = "";
 
     public Allowance[] AllowedCountries { get; private set; } = [];
     public Allowance[] AllowedAddresses { get; private set; } = [];
@@ -283,57 +283,61 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         CreateAppDraft(dialog.FileName);
     }
 
-    private async void LoadRunningApplications(object sender, RoutedEventArgs e)
+    private async void LoadDiscoveredApplications(object sender, RoutedEventArgs e)
     {
-        if (scanningRunningApps)
+        if (scanningApplications)
             return;
 
-        scanningRunningApps = true;
-        RunningListStatus = "Поиск открытых окон…";
-        Notify(nameof(RunningListStatus));
+        scanningApplications = true;
+        DiscoveryStatus = "Поиск приложений…";
+        Notify(nameof(DiscoveryStatus));
         try
         {
-            RunningApplications = await Task.Run(GetRunningApplications);
-            RunningListStatus = RunningApplications.Length == 0 ? "Подходящих открытых приложений нет." : "";
+            DiscoveredApplications = await Task.Run(GetDiscoveredApplications);
+            DiscoveryStatus = DiscoveredApplications.Length == 0 ? "Приложения не найдены. Можно указать EXE вручную." : "";
         }
         catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
         {
-            RunningApplications = [];
-            RunningListStatus = "Не удалось получить список. Можно выбрать EXE вручную.";
+            DiscoveredApplications = [];
+            DiscoveryStatus = "Не удалось получить список. Можно выбрать EXE вручную.";
         }
         finally
         {
-            scanningRunningApps = false;
+            scanningApplications = false;
         }
-        Notify(nameof(RunningApplications));
-        Notify(nameof(RunningListStatus));
+        Notify(nameof(DiscoveredApplications));
+        Notify(nameof(DiscoveryStatus));
     }
 
-    private void ChooseRunningApplication(object sender, RoutedEventArgs e)
+    private void ChooseDiscoveredApplication(object sender, RoutedEventArgs e)
     {
-        if (SelectedRunningApplication is { } path)
+        if (SelectedDiscoveredApplication is { } path)
             CreateAppDraft(path);
     }
 
-    private static Choice[] GetRunningApplications()
+    private static Choice[] GetDiscoveredApplications()
     {
         using var self = Process.GetCurrentProcess();
         int session = self.SessionId;
         string system = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar;
         var paths = new Dictionary<string, Choice>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, path) in AppCatalog.Installed())
+            paths.TryAdd(path, new Choice($"{name} · {path}", path));
         foreach (var process in Process.GetProcesses())
         {
             using (process)
             {
                 try
                 {
-                    if (process.Id == self.Id || process.SessionId != session || process.MainWindowHandle == nint.Zero)
+                    if (process.Id == self.Id || process.SessionId != session)
                         continue;
                     string? path = process.MainModule?.FileName;
                     if (path is null || path.StartsWith(system, StringComparison.OrdinalIgnoreCase)
                         || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                         continue;
-                    paths.TryAdd(path, new Choice($"{process.ProcessName} · {path}", path));
+                    string? name = AppCatalog.KnownName(path);
+                    if (name is not null || process.MainWindowHandle != nint.Zero)
+                        paths.TryAdd(path, new Choice($"{name ?? process.ProcessName} · {path}", path));
                 }
                 catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
                 {
@@ -347,7 +351,8 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     private void CreateAppDraft(string path)
     {
         var previous = settings.Apps.FirstOrDefault(rule => SamePath(rule.Path, path));
-        SetAppDraft(AppEdit.From(previous ?? new AppRule(path, Path.GetFileNameWithoutExtension(path), false), previous is not null));
+        SetAppDraft(AppEdit.From(previous ?? new AppRule(path, AppCatalog.KnownName(path) ?? Path.GetFileNameWithoutExtension(path),
+            false), previous is not null));
     }
 
     private void ShowAppEditor(object sender, DependencyPropertyChangedEventArgs e)

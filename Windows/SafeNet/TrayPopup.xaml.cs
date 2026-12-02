@@ -21,7 +21,12 @@ public partial class TrayPopup : Window
         InitializeComponent();
         SetBinding(DataContextProperty, new Binding(nameof(DataContext)) { Source = panel });
         SetBinding(FontFamilyProperty, new Binding(nameof(FontFamily)) { Source = panel });
-        IsVisibleChanged += (_, _) => panel.SetQuickMenuVisible(IsVisible);
+        IsVisibleChanged += (_, _) =>
+        {
+            if (!IsVisible)
+                panel.ResetCloseConfirmation();
+            panel.SetQuickMenuVisible(IsVisible);
+        };
     }
 
     internal void OpenAtCursor()
@@ -110,8 +115,9 @@ public partial class TrayPopup : Window
     }
 
     private void AllowAddress(object sender, RoutedEventArgs e) => panel.AllowCurrentAddress();
+    private void AllowCountry(object sender, RoutedEventArgs e) => panel.AllowCurrentCountry();
     private void Extend(object sender, RoutedEventArgs e) => panel.ExtendCurrentFreeze();
-    private void CloseFrozen(object sender, RoutedEventArgs e) => panel.CloseCurrentFreeze();
+    private void CloseFrozen(object sender, RoutedEventArgs e) => panel.ConfirmCloseFrozen((Button)sender);
     private void Quit(object sender, RoutedEventArgs e) => ((App)Application.Current).Quit();
 
     [StructLayout(LayoutKind.Sequential)]

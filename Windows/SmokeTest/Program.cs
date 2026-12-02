@@ -80,8 +80,13 @@ try
     var menu = await SendAsync("menu");
     if (menu.Code != 0)
         throw new InvalidOperationException(menu.Text);
+    long frozenHeartbeat = Length();
     await InspectorSmoke.VerifyQuickMenuAsync(app.Id, panel, screenshots);
     Console.WriteLine("PASS opens the frozen quick menu and reopens the inspector from it");
+    if (Length() != frozenHeartbeat)
+        throw new InvalidOperationException("The fixture wrote a heartbeat during the frozen-menu actions.");
+    await ConfirmStoppedAsync();
+    Console.WriteLine("PASS the fixture stays alive and suspended without confirming close");
 
     if (!string.IsNullOrWhiteSpace(screenshots))
     {

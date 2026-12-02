@@ -153,7 +153,7 @@
                                 <WrapPanel Margin="0,8,0,0">
                                     <Button Content="Разрешить этот IP" Click="AllowCurrent" IsEnabled="{Binding HasAddress}"
                                             Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
-                                    <Button Content="Продлить" Click="ExtendFreeze" IsEnabled="{Binding HasCountdown}"
+                                    <Button Content="Продлить на 1 мин" Click="ExtendFreeze" IsEnabled="{Binding HasCountdown}"
                                             Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
                                     <Button Content="Закрыть сейчас" Click="CloseFrozen" IsEnabled="{Binding CanCloseFrozen}"
                                             Style="{StaticResource DangerButton}" Margin="0,0,0,4" />

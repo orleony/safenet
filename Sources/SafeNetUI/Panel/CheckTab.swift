@@ -33,11 +33,12 @@ struct CheckTab: View {
                 }
             }
             if let r = result {
-                ForEach(DeepCheck.sections(r, config: model.config)) { s in
+                ForEach(Array(DeepCheck.sections(r, config: model.config).enumerated()), id: \.element.id) { i, s in
                     Card {
                         Text(s.title).font(theme.display(13)).foregroundColor(p.text.swiftUIColor)
                         ForEach(s.rows) { row in rowView(row) }
                     }
+                    .appearLift(i)       // results arrive section by section
                 }
                 Note("«Не проверено» значит, что ответа не было: такой результат никогда не считается хорошим.", symbol: "info.circle")
             } else if !running {

@@ -168,9 +168,18 @@ struct FrozenCard: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let d = deadline {
                 TimelineView(.periodic(from: Date(), by: 1)) { ctx in
-                    Text("\(model.config.onTimeout == .close ? "Закрытие через" : "Срок заморозки") \(Format.countdown(d.timeIntervalSince(ctx.date)))")
-                        .font(theme.display(20))
-                        .foregroundColor(p.text.swiftUIColor)
+                    HStack(spacing: theme.spacing - 2) {
+                        CountdownRing(progress: share(left: d.timeIntervalSince(ctx.date), deadline: d),
+                                      color: stateColor(model.state, p).swiftUIColor, size: 30)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(model.config.onTimeout == .close ? "Закрытие через" : "Срок заморозки")
+                                .font(theme.font(10, weight: .medium)).foregroundColor(p.muted.swiftUIColor)
+                            Text(Format.countdown(d.timeIntervalSince(ctx.date)))
+                                .font(theme.display(20)).foregroundColor(p.text.swiftUIColor)
+                                .numericTransition()
+                                .motion(.easeOut(duration: 0.25), value: Int(d.timeIntervalSince(ctx.date)))
+                        }
+                    }
                 }
             } else {
                 Text(reason == .offline ? "Без сети приложения не закрываются" : "Ждёт следующей проверки")
@@ -195,6 +204,15 @@ struct FrozenCard: View {
         }
         .padding(theme.spacing)
         .background(TintedGlass(color: stateColor(model.state, p), theme: theme))
+    }
+}
+
+extension FrozenCard {
+    /// Share of the freeze time still left (1 at the freeze, 0 at the deadline).
+    func share(left: TimeInterval, deadline: Date) -> Double {
+        guard case .frozen(let since, _, _) = model.state else { return 0 }
+        let total = deadline.timeIntervalSince(since)
+        return total > 0 ? max(0, min(1, left / total)) : 0
     }
 }
 

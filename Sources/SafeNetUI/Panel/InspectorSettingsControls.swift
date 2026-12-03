@@ -111,7 +111,7 @@ struct InspectorDurationRow: View {
                         .accessibilityHidden(true)
 
                     if changed, let number = result.value, number != value {
-                        Button { apply(number) } label: { Image(systemName: "checkmark") }
+                        Button { apply(number) } label: { Icon("checkmark") }
                             .buttonStyle(.borderless)
                             .foregroundColor(p.accent.swiftUIColor)
                             .accessibilityLabel("Применить: \(title)")

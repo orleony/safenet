@@ -15,31 +15,39 @@ func registerUITests() {
 }
 
 func registerMenuAnchorTests() {
-    // A 1440×900 notch screen: menu bar 870…900.
+    // A 1440×900 notch screen: menu bar 870…900 (AppKit coordinates, y up).
     let screen = (frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visible: CGRect(x: 0, y: 0, width: 1440, height: 870))
+    let size = CGSize(width: 300, height: 202)
 
-    test("testMenuWindowPinnedUnderMenuBar") {
-        // Opened far below the bar (status item in a menu-bar manager's strip).
-        let low = CGRect(x: 600, y: 520, width: 300, height: 260)
-        let f = MenuWindowAnchor.frame(for: low, screens: [screen])!
-        expectEqual(f.maxY, 868, "top 2 pt under the menu bar")
-        expectEqual(f.size, low.size); expectEqual(f.minX, 600, "x kept when on screen")
-        // Hidden status item above the screen (frame seen in a debug run).
-        let high = CGRect(x: 436, y: 707, width: 300, height: 223)
-        expectEqual(MenuWindowAnchor.frame(for: high, screens: [screen])!.maxY, 868)
-        // Already right: unchanged.
-        let ok = CGRect(x: 436, y: 868 - 223, width: 300, height: 223)
-        expectEqual(MenuWindowAnchor.frame(for: ok, screens: [screen]), ok)
+    test("testMenuWindowUnderVisibleItem") {
+        let item = CGRect(x: 500, y: 873, width: 141, height: 24)
+        let f = StatusMenu.placement(size: size, itemFrame: item, click: CGPoint(x: 10, y: 10), screens: [screen])!
+        expectEqual(f.maxY, 866, "top 4 pt under the menu bar")
+        expect(abs(f.midX - item.midX) <= 0.5, "centred under the item: \(f.midX)")
+        expectEqual(f.size, size)
+    }
+
+    test("testMenuWindowWhenItemHiddenAboveScreen") {
+        // Seen on a real Mac with Vorssaint: the item at y = 900 + 59 (above the screen), the user
+        // clicked the manager's copy at x = 830 in the bar. MenuBarExtra put the window off-screen.
+        let hidden = CGRect(x: 518, y: 935, width: 141, height: 24)
+        let f = StatusMenu.placement(size: size, itemFrame: hidden, click: CGPoint(x: 830, y: 885), screens: [screen])!
+        expectEqual(f.maxY, 866, "under the bar, not under the hidden item")
+        expectEqual(f.midX, 830, "under the click")
     }
 
     test("testMenuWindowKeptOnScreenAndPerScreen") {
-        let right = CGRect(x: 1300, y: 600, width: 300, height: 200)
-        expectEqual(MenuWindowAnchor.frame(for: right, screens: [screen])!.maxX, 1436, "pulled back inside")
+        let edge = CGRect(x: 1400, y: 873, width: 30, height: 24)
+        expectEqual(StatusMenu.placement(size: size, itemFrame: edge, click: .zero, screens: [screen])!.maxX, 1434, "pulled back inside")
         let second = (frame: CGRect(x: 1440, y: 0, width: 1920, height: 1080), visible: CGRect(x: 1440, y: 0, width: 1920, height: 1055))
-        let onSecond = CGRect(x: 2000, y: 300, width: 300, height: 200)
-        expectEqual(MenuWindowAnchor.frame(for: onSecond, screens: [screen, second])!.maxY, 1053, "its own screen's bar")
+        let onSecond = CGRect(x: 2000, y: 1058, width: 100, height: 22)
+        let f = StatusMenu.placement(size: size, itemFrame: onSecond, click: .zero, screens: [screen, second])!
+        expectEqual(f.maxY, 1051, "its own screen's bar"); expectEqual(f.midX, 2050)
         let autoHide = (frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visible: CGRect(x: 0, y: 0, width: 1440, height: 900))
-        expectEqual(MenuWindowAnchor.frame(for: right, screens: [autoHide])!.maxY, 874, "auto-hidden bar: below its height")
-        expect(MenuWindowAnchor.frame(for: right, screens: []) == nil)
+        expectEqual(StatusMenu.placement(size: size, itemFrame: nil, click: CGPoint(x: 700, y: 890), screens: [autoHide])!.maxY, 872,
+                    "auto-hidden bar: below its height")
+        expectEqual(StatusMenu.placement(size: CGSize(width: 300, height: 201.3), itemFrame: nil, click: CGPoint(x: 700, y: 890),
+                                         screens: [screen])!.height, 202, "height rounded up, never cut")
+        expect(StatusMenu.placement(size: size, itemFrame: nil, click: .zero, screens: []) == nil)
     }
 }

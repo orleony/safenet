@@ -29,7 +29,7 @@ struct AppearanceSettings: View {
                             ZStack {
                                 Circle().fill(name.color(dark: dark).swiftUIColor).frame(width: 20, height: 20)
                                 if name == current {
-                                    Image(systemName: "checkmark").font(.system(size: 10, weight: .bold))
+                                    Icon("checkmark", size: 11, weight: 2.2)
                                         .foregroundColor(onAccentColor(for: name.color(dark: dark)).swiftUIColor)
                                 }
                             }

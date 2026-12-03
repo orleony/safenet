@@ -55,6 +55,7 @@ enum PanelOpener {
 
     /// Hides the MenuBarExtra popover (never the status item's own window, never the panel).
     static func dismissMenu() {
+        StatusMenu.shared?.close()
         for w in NSApp.windows where w.isVisible && w is NSPanel {
             let cls = String(describing: type(of: w))
             if cls.contains("StatusBar") || w.identifier?.rawValue.hasPrefix("panel") == true { continue }
@@ -138,7 +139,7 @@ struct Note: View {
     init(_ text: String, symbol: String? = nil, color: RGB? = nil) { self.text = text; self.symbol = symbol; self.color = color }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: theme.smallGap) {
-            if let s = symbol { Image(systemName: s).accessibilityHidden(true) }
+            if let s = symbol { Icon(s, size: 12) }
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .font(theme.font(11))
@@ -156,7 +157,7 @@ struct Chip: View {
         let p = theme.palette
         Button(action: action) {
             HStack(spacing: 3) {
-                if selected { Image(systemName: "checkmark").font(.system(size: 9, weight: .bold)) }
+                if selected { Icon("checkmark", size: 10, weight: 2.2) }
                 Text(title).lineLimit(1)
             }
             .fixedSize()
@@ -215,7 +216,7 @@ struct SNSwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         let p = theme.palette
         let on = configuration.isOn
-        return Button { configuration.isOn.toggle() } label: {
+        return Button { Motion.perform(Motion.spring) { configuration.isOn.toggle() } } label: {
             HStack(spacing: theme.spacing - 4) {
                 if showLabel {
                     configuration.label
@@ -334,7 +335,7 @@ struct LevelIcon: View {
             case .unknown: return ("questionmark.circle", p.muted, "не проверено")
             }
         }()
-        Image(systemName: sym).foregroundColor(col.swiftUIColor).font(.system(size: 13))
+        Icon(sym, size: 15).foregroundColor(col.swiftUIColor)
             .frame(width: 16)
             .accessibilityLabel(word)
     }
@@ -353,7 +354,7 @@ struct RemovableRow: View {
             Text(title).font(theme.font(12, weight: .medium)).foregroundColor(p.text.swiftUIColor).textSelection(.enabled)
             if let d = detail { Text(d).font(theme.font(11)).foregroundColor(p.muted.swiftUIColor).lineLimit(1) }
             Spacer(minLength: theme.smallGap)
-            Button(action: remove) { Image(systemName: "minus.circle") }
+            Button(action: remove) { Icon("minus.circle") }
                 .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
                 .accessibilityLabel(removeLabel)
                 .help(removeLabel)

@@ -33,6 +33,7 @@ struct SettingsTab: View {
     @EnvironmentObject var theme: Theme
     let useColumns: Bool
     @State private var section: Section = .protection
+    @Namespace private var sectionUnderline
 
     private enum Section: String, CaseIterable {
         case protection = "Защита"
@@ -49,7 +50,7 @@ struct SettingsTab: View {
 
             HStack(spacing: theme.spacing * 2) {
                 ForEach(Section.allCases, id: \.self) { tab in
-                    InspectorTabButton(title: tab.rawValue, selected: section == tab) { section = tab }
+                    InspectorTabButton(title: tab.rawValue, selected: section == tab, underline: sectionUnderline) { Motion.perform { section = tab } }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,7 +114,7 @@ struct SettingsTab: View {
     }
 
     private var summaryArrow: some View {
-        Image(systemName: "arrow.right")
+        Icon("arrow.right")
             .font(.system(size: 9))
             .foregroundColor(theme.palette.muted.swiftUIColor)
             .accessibilityHidden(true)

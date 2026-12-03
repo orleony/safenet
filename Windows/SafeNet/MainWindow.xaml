@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         xmlns:local="clr-namespace:SafeNet"
-        Title="SafeNet" Icon="Assets/SafeNet.png" Width="800" Height="640"
+        Title="SafeNet" Icon="Assets/SafeNet.png" Width="800" Height="660"
         MinWidth="700" MinHeight="420" WindowStartupLocation="CenterScreen"
         WindowStyle="None" ResizeMode="CanResize" Background="Transparent" UseLayoutRounding="True"
         Foreground="{DynamicResource PrimaryText}"

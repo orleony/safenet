@@ -63,9 +63,10 @@ internal static class InspectorSmoke
         {
             var window = AutomationElement.FromHandle(panel);
             SelectTab(window, "SystemSettingsSection", "Обновления", "SettingsSections");
-            VerifySettingsFit(window, "System");
         }, TimeSpan.FromSeconds(15));
         await CaptureAsync(panel, screenshots, "settings-system-dark.png", dark: true);
+        await OnAutomationThreadAsync(() =>
+            VerifySettingsFit(AutomationElement.FromHandle(panel), "System"), TimeSpan.FromSeconds(10));
         await RestoreOverviewAsync(panel);
     }
 
@@ -88,6 +89,8 @@ internal static class InspectorSmoke
     {
         var viewport = WaitFor(() => FindId(window, "SectionScroll"), "settings scroll viewport");
         var save = WaitFor(() => FindId(window, "SettingsSave"), "settings save button");
+        if (viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var scroll) && scroll is ScrollPattern pattern)
+            Console.WriteLine($"{section} settings viewport shows {pattern.Current.VerticalViewSize:F1}% of content.");
         WaitFor(() => !save.Current.IsOffscreen &&
                       (!viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var item) ||
                        item is ScrollPattern { Current.VerticallyScrollable: false })

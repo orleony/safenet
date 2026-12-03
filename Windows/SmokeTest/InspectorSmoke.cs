@@ -12,6 +12,10 @@ internal static class InspectorSmoke
     private const uint CloseMessage = 0x0010;
     private const int ExtendedFrameBounds = 9;
     private const uint CopyLayeredWindows = 0x40cc0020; // SRCCOPY | CAPTUREBLT
+    private const ushort EscapeKey = 0x1b;
+    private const ushort EndKey = 0x23;
+    private const ushort AKey = 0x41;
+    private const ushort VKey = 0x56;
     private static readonly TimeSpan UiTimeout = TimeSpan.FromSeconds(7);
 
     private static readonly (string Id, string Heading)[] Tabs =
@@ -53,6 +57,8 @@ internal static class InspectorSmoke
             SelectTab(window, "SettingsTab", "Настройки");
             SelectTab(window, "ProtectionSettingsSection", "Заморозка и закрытие", "SettingsSections");
             VerifySettingsFit(window, "Protection");
+            FocusPanel(panel);
+            VerifyGraceSeconds(panel, window);
         }, TimeSpan.FromSeconds(20));
         await CaptureAsync(panel, screenshots, "settings-protection-dark.png", dark: true);
 
@@ -69,6 +75,44 @@ internal static class InspectorSmoke
             VerifySettingsFit(AutomationElement.FromHandle(panel), "System"), TimeSpan.FromSeconds(10));
         await RestoreOverviewAsync(panel);
     }
+
+    internal static Task VerifyPointerControlsAsync(nint panel, string? screenshots) => OnAutomationThreadAsync(() =>
+    {
+        FocusPanel(panel);
+        var window = AutomationElement.FromHandle(panel);
+        VerifyFixedWindowSizes(panel, window);
+        SelectTab(window, "AllowedTab", "Разрешённые адреса и страны");
+        var picker = FindPicker(panel, "CountryPicker");
+        picker.SetFocus();
+        WaitFor(() => picker.Current.HasKeyboardFocus ? picker : null, "closed country picker to receive focus");
+        var (x, y) = Center(picker);
+        NativeInput.ScrollDown(panel, x, y);
+        Thread.Sleep(250);
+        if (!HasNoCountrySelection(picker))
+            throw new InvalidOperationException("Scrolling selected a country or opened the closed country picker.");
+
+        OpenPicker(panel, picker);
+        var choice = WaitFor(() => VisibleChoices(picker).FirstOrDefault(option =>
+            option.Current.Name.EndsWith(" · AU", StringComparison.Ordinal)), "visible Australia country option");
+        if (!string.IsNullOrWhiteSpace(screenshots))
+        {
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Capture(panel, screenshots, "settings-country-dark.png", dark: true, activate: false,
+                darkPopup: null, deadline.Token);
+        }
+        Click(panel, choice);
+        WaitFor(() => IsSelected(picker, " · AU") ? picker : null, "Australia selected by pointer");
+        WaitFor(() => !IsPickerOpen(picker) ? picker : null, "country picker to close after pointer selection");
+        var add = WaitFor(() => FindId(window, "CountryAdd"), "add country button");
+        Click(panel, add);
+        var added = new AndCondition(Named(AutomationElement.NameProperty, "Убрать Австралия"),
+            Named(AutomationElement.ControlTypeProperty, ControlType.Button));
+        WaitFor(() => window.FindFirst(TreeScope.Descendants, added) is { } item && !item.Current.IsOffscreen
+            && FindId(window, "CountryPicker") is { } updated && HasNoCountrySelection(updated)
+            ? item : null, "Australia added and country picker reset");
+        Console.WriteLine("PASS the closed country picker ignores the wheel, and pointer input adds Australia and resets the selection");
+        SelectTab(window, Tabs[0].Id, Tabs[0].Heading);
+    }, TimeSpan.FromSeconds(55));
 
     internal static async Task VerifyLightSettingsAsync(nint panel)
     {
@@ -98,6 +142,83 @@ internal static class InspectorSmoke
         Console.WriteLine($"PASS {section} settings fit at the default window size");
     }
 
+    private static void VerifyFixedWindowSizes(nint panel, AutomationElement window)
+    {
+        var maximize = WaitFor(() => FindId(window, "MaximizePanel"), "maximize panel button");
+        var normalSize = WindowSize(panel);
+        Click(panel, maximize);
+        WaitFor(() => IsZoomed(panel) && WindowSize(panel) != normalSize ? maximize : null, "panel to maximize by pointer");
+        Click(panel, maximize);
+        WaitFor(() => !IsZoomed(panel) && WindowSize(panel) == normalSize ? maximize : null,
+            "panel to restore its default size by pointer");
+
+        if (DwmGetWindowAttribute(panel, ExtendedFrameBounds, out var bounds, Marshal.SizeOf<NativeRectangle>()) < 0)
+            throw new InvalidOperationException("Could not find the visible edge of the SafeNet panel.");
+        NativeInput.Drag(panel, bounds.Right - 2, (bounds.Top + bounds.Bottom) / 2, bounds.Right - 60);
+        Thread.Sleep(250);
+        if (WindowSize(panel) != normalSize)
+            throw new InvalidOperationException("Dragging the SafeNet window border changed its size.");
+        Console.WriteLine("PASS the caption button maximizes and restores the panel, and dragging its border preserves its size");
+    }
+
+    private static Size WindowSize(nint window)
+    {
+        if (!GetWindowRect(window, out var bounds))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return new Size(bounds.Right - bounds.Left, bounds.Bottom - bounds.Top);
+    }
+
+    private static void VerifyGraceSeconds(nint panel, AutomationElement window)
+    {
+        var field = WaitFor(() => FindId(window, "GraceSecondsInput"), "grace-seconds input");
+        var value = (ValuePattern)field.GetCurrentPattern(ValuePattern.Pattern);
+        string original = value.Current.Value;
+        Click(panel, field);
+        WaitFor(() => field.Current.HasKeyboardFocus ? field : null, "grace-seconds input to receive pointer focus");
+        NativeInput.PressControl(AKey);
+        NativeInput.Type("Ab42");
+        WaitFor(() => value.Current.Value == "42" ? field : null, "typed digits with letters ignored");
+        Console.WriteLine("PASS grace-seconds input accepts typed digits and ignores typed letters");
+
+        if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+        {
+            // Use the shared clipboard only on the disposable CI desktop.
+            RunClipboardTest(value, field);
+            Console.WriteLine("PASS grace-seconds input rejects a mixed-content clipboard paste");
+        }
+
+        NativeInput.PressControl(AKey);
+        NativeInput.Type(original);
+        WaitFor(() => value.Current.Value == original ? field : null, "original grace-seconds value to be restored");
+    }
+
+    private static void RunClipboardTest(ValuePattern value, AutomationElement field)
+    {
+        var result = new TaskCompletionSource();
+        var clipboard = new Thread(() =>
+        {
+            try
+            {
+                System.Windows.Forms.Clipboard.SetText("A1B");
+                result.SetResult();
+            }
+            catch (Exception error) { result.SetException(error); }
+        }) { IsBackground = true };
+        clipboard.SetApartmentState(ApartmentState.STA);
+        clipboard.Start();
+        result.Task.WaitAsync(TimeSpan.FromSeconds(4)).GetAwaiter().GetResult();
+
+        NativeInput.PressControl(AKey);
+        NativeInput.PressControl(VKey);
+        NativeInput.Press(EndKey);
+        NativeInput.Type("7");
+        WaitFor(() => value.Current.Value == "427" ? field : null, "typed marker after rejecting invalid paste");
+    }
+
+    private static bool HasNoCountrySelection(AutomationElement picker) => !IsPickerOpen(picker)
+        && !((SelectionPattern)picker.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection()
+            .Any(item => item.Current.Name.Contains(" · ", StringComparison.Ordinal));
+
     private static async Task VerifyPickerAsync(nint panel, string id, string original, string alternative,
         string[] labels, string? screenshots = null)
     {
@@ -105,7 +226,8 @@ internal static class InspectorSmoke
         {
             var picker = FindPicker(panel, id);
             WaitFor(() => IsSelected(picker, original) ? picker : null, $"{id} loaded value {original}");
-            OpenPicker(picker);
+            FocusPanel(panel);
+            OpenPicker(panel, picker);
             WaitFor(() => labels.All(label => FindVisibleChoice(picker, label) is not null) ? picker : null,
                 $"{id} visible choices");
             var bounds = System.Windows.Rect.Empty;
@@ -125,14 +247,11 @@ internal static class InspectorSmoke
         {
             var picker = FindPicker(panel, id);
             // Screen capture is optional and must not affect the required item-selection checks.
-            OpenPicker(picker);
-            SelectChoice(picker, alternative);
-            OpenPicker(picker);
-            SelectChoice(picker, original);
-            if (picker.GetCurrentPattern(ExpandCollapsePattern.Pattern) is ExpandCollapsePattern dropDown
-                && dropDown.Current.ExpandCollapseState == ExpandCollapseState.Expanded)
-                dropDown.Collapse();
-            Console.WriteLine($"PASS {id} displays its choices, selects {alternative}, and restores {original}");
+            OpenPicker(panel, picker);
+            ClickChoice(panel, picker, alternative);
+            OpenPicker(panel, picker);
+            ClickChoice(panel, picker, original);
+            Console.WriteLine($"PASS a pointer click opens {id}, selects {alternative}, and restores {original}");
         }, TimeSpan.FromSeconds(25));
     }
 
@@ -143,21 +262,25 @@ internal static class InspectorSmoke
             && picker.Current.IsEnabled && !picker.Current.IsOffscreen ? picker : null, $"visible {id} combo box");
     }
 
-    private static void OpenPicker(AutomationElement picker)
+    private static void OpenPicker(nint panel, AutomationElement picker)
     {
-        var dropDown = (ExpandCollapsePattern)picker.GetCurrentPattern(ExpandCollapsePattern.Pattern);
-        if (dropDown.Current.ExpandCollapseState != ExpandCollapseState.Expanded)
-            dropDown.Expand();
-        WaitFor(() => dropDown.Current.ExpandCollapseState == ExpandCollapseState.Expanded ? picker : null,
-            "open settings dropdown");
+        if (!IsPickerOpen(picker))
+            Click(panel, picker);
+        WaitFor(() => IsPickerOpen(picker) ? picker : null, $"{picker.Current.AutomationId} to open by pointer");
     }
 
-    private static AutomationElement? FindVisibleChoice(AutomationElement picker, string label)
+    private static bool IsPickerOpen(AutomationElement picker) =>
+        ((ExpandCollapsePattern)picker.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Current.ExpandCollapseState
+        == ExpandCollapseState.Expanded;
+
+    private static IEnumerable<AutomationElement> VisibleChoices(AutomationElement picker)
     {
         var options = picker.FindAll(TreeScope.Descendants, Named(AutomationElement.ControlTypeProperty, ControlType.ListItem));
-        return options.Cast<AutomationElement>().FirstOrDefault(option =>
-            option.Current.IsEnabled && !option.Current.IsOffscreen && MatchesLabel(option, label));
+        return options.Cast<AutomationElement>().Where(option => option.Current.IsEnabled && !option.Current.IsOffscreen);
     }
+
+    private static AutomationElement? FindVisibleChoice(AutomationElement picker, string label) =>
+        VisibleChoices(picker).FirstOrDefault(option => MatchesLabel(option, label));
 
     private static bool IsSelected(AutomationElement picker, string label) =>
         ((SelectionPattern)picker.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection()
@@ -166,11 +289,34 @@ internal static class InspectorSmoke
     private static bool MatchesLabel(AutomationElement item, string label) =>
         item.Current.Name.Contains(label, StringComparison.Ordinal);
 
-    private static void SelectChoice(AutomationElement picker, string label)
+    private static void ClickChoice(nint panel, AutomationElement picker, string label)
     {
         var choice = WaitFor(() => FindVisibleChoice(picker, label), $"visible dropdown choice {label}");
-        ((SelectionItemPattern)choice.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        Click(panel, choice);
         WaitFor(() => IsSelected(picker, label) ? picker : null, $"selected dropdown choice {label}");
+        if (IsPickerOpen(picker))
+            NativeInput.Press(EscapeKey);
+        WaitFor(() => !IsPickerOpen(picker) ? picker : null, "dropdown to close after pointer selection");
+    }
+
+    private static void FocusPanel(nint panel)
+    {
+        _ = SetForegroundWindow(panel);
+        WaitFor(() => GetForegroundWindow() == panel ? "focused" : null, "SafeNet to receive desktop input");
+    }
+
+    private static void Click(nint panel, AutomationElement element)
+    {
+        var (x, y) = Center(element);
+        NativeInput.Click(panel, x, y);
+    }
+
+    private static (int X, int Y) Center(AutomationElement element)
+    {
+        var bounds = element.Current.BoundingRectangle;
+        if (element.Current.IsOffscreen || bounds.IsEmpty)
+            throw new InvalidOperationException($"The SafeNet input target {element.Current.AutomationId} has no visible area.");
+        return ((int)(bounds.Left + bounds.Width / 2), (int)(bounds.Top + bounds.Height / 2));
     }
 
     internal static async Task VerifyQuickMenuAsync(int processId, nint panel, string? screenshots)
@@ -220,7 +366,7 @@ internal static class InspectorSmoke
     }
 
     private static Task OnAutomationThreadAsync(Action action, TimeSpan timeout) =>
-        // The caller and the runner's desktop never need keyboard focus. UI Automation runs on a worker MTA.
+        // Keep UI Automation on a worker MTA while the app receives input on its own UI thread.
         Task.Run(action).WaitAsync(timeout);
 
     private static void SelectTab(AutomationElement window, string id, string heading, string tabsId = "InspectorTabs")
@@ -527,6 +673,10 @@ internal static class InspectorSmoke
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(nint handle);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsZoomed(nint handle);
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     [return: MarshalAs(UnmanagedType.Bool)]

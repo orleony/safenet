@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 
@@ -666,6 +667,21 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
             SectionScroll.ScrollToTop();
             WindowMotion.FadeTabContent(tabs);
         }
+    }
+
+    private void FilterNumericTyping(object sender, TextCompositionEventArgs e) =>
+        e.Handled = !e.Text.All(char.IsAsciiDigit);
+
+    private void FilterNumericSpace(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space)
+            e.Handled = true;
+    }
+
+    private void FilterNumericPaste(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.DataObject.GetData(e.FormatToApply) is not string text || !text.All(char.IsAsciiDigit))
+            e.CancelCommand();
     }
 
     private void ArrangeProtectionSettings(object sender, SizeChangedEventArgs e)

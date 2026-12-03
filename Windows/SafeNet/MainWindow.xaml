@@ -5,11 +5,11 @@
         xmlns:local="clr-namespace:SafeNet"
         Title="SafeNet" Icon="Assets/SafeNet.png" Width="800" Height="660"
         MinWidth="700" MinHeight="420" WindowStartupLocation="CenterScreen"
-        WindowStyle="None" ResizeMode="CanResize" Background="Transparent" UseLayoutRounding="True"
+        WindowStyle="None" ResizeMode="CanMinimize" Background="Transparent" UseLayoutRounding="True"
         Foreground="{DynamicResource PrimaryText}"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="14" Language="ru-RU">
     <shell:WindowChrome.WindowChrome>
-        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="6" GlassFrameThickness="0"
+        <shell:WindowChrome CaptionHeight="40" ResizeBorderThickness="0" GlassFrameThickness="0"
                             CornerRadius="10" UseAeroCaptionButtons="False" />
     </shell:WindowChrome.WindowChrome>
     <Grid>
@@ -35,7 +35,7 @@
                         <Path Data="M 1,10 H 11" StrokeThickness="1.25"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                     </Button>
-                    <Button Click="MaximizeOrRestore">
+                    <Button Click="MaximizeOrRestore" AutomationProperties.AutomationId="MaximizePanel">
                         <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
                                 <Setter Property="AutomationProperties.Name" Value="Развернуть" />

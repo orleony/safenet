@@ -95,13 +95,8 @@ public partial class MainWindow : Window
 
     private void Minimize(object sender, RoutedEventArgs e) => SystemCommands.MinimizeWindow(this);
 
-    private void MaximizeOrRestore(object sender, RoutedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized)
-            SystemCommands.RestoreWindow(this);
-        else
-            SystemCommands.MaximizeWindow(this);
-    }
+    private void MaximizeOrRestore(object sender, RoutedEventArgs e) =>
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
 
     private void ClosePanel(object sender, RoutedEventArgs e) => Close();
 

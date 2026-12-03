@@ -73,7 +73,12 @@
         </Style>
         <Style x:Key="NumericEntry" TargetType="TextBox" BasedOn="{StaticResource Entry}">
             <Setter Property="Width" Value="68" />
-            <Setter Property="TextAlignment" Value="Right" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="AllowDrop" Value="False" />
+            <Setter Property="InputMethod.IsInputMethodEnabled" Value="False" />
+            <EventSetter Event="PreviewTextInput" Handler="FilterNumericTyping" />
+            <EventSetter Event="PreviewKeyDown" Handler="FilterNumericSpace" />
+            <EventSetter Event="DataObject.Pasting" Handler="FilterNumericPaste" />
         </Style>
         <Style x:Key="InlineButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
             <Setter Property="MinHeight" Value="28" />
@@ -342,7 +347,7 @@
                         <TextBlock Text="Коды стран, IP и подсети через запятую. Свой список заменяет общий."
                                    Style="{StaticResource SectionText}" Margin="0,4,0,10" />
                         <DockPanel Margin="0,0,0,10">
-                            <TextBox DockPanel.Dock="Right" Width="75" Style="{StaticResource Entry}"
+                            <TextBox DockPanel.Dock="Right" Width="75" Style="{StaticResource NumericEntry}"
                                      Text="{Binding AppDraft.GraceSeconds, UpdateSourceTrigger=PropertyChanged}"
                                      AutomationProperties.Name="Срок заморозки приложения в секундах" />
                             <TextBlock Text="Срок заморозки, с. Пустое поле использует общий срок."
@@ -372,25 +377,12 @@
                         <TextBlock Text="Страны" Style="{StaticResource CardHeading}" />
                         <ItemsControl ItemsSource="{Binding AllowedCountries}" ItemTemplate="{DynamicResource AllowedRow}" />
                         <WrapPanel Margin="0,8,0,2">
-                            <Grid Margin="0,0,8,4" Width="232">
-                                <ComboBox ItemsSource="{Binding CountryChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                          SelectedValue="{Binding SelectedCountry}" Style="{StaticResource Picker}"
-                                          AutomationProperties.Name="Страна из списка" />
-                                <TextBlock Margin="9,0,23,0" Text="Выбрать страну…" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource SecondaryText}" IsHitTestVisible="False">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding SelectedCountry}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                            </Grid>
+                            <ComboBox ItemsSource="{Binding CountryChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
+                                      SelectedValue="{Binding SelectedCountry}" Style="{StaticResource Picker}"
+                                      Tag="Выбрать страну…" Width="232" Margin="0,0,8,4"
+                                      AutomationProperties.AutomationId="CountryPicker" AutomationProperties.Name="Страна из списка" />
                             <Button Content="Добавить" AutomationProperties.Name="Добавить выбранную страну" Click="AddCountry"
+                                    AutomationProperties.AutomationId="CountryAdd"
                                     Style="{StaticResource InlinePrimary}" Margin="0,0,0,4" />
                         </WrapPanel>
                         <WrapPanel Margin="0,4,0,0">
@@ -596,6 +588,7 @@
                                             <DockPanel Style="{StaticResource PreferenceRow}">
                                                 <TextBox DockPanel.Dock="Right" Style="{StaticResource NumericEntry}"
                                                          Text="{Binding Preferences.GraceSeconds, UpdateSourceTrigger=PropertyChanged}"
+                                                         AutomationProperties.AutomationId="GraceSecondsInput"
                                                          AutomationProperties.Name="Время заморозки, секунды" />
                                                 <TextBlock Text="Время заморозки, с" Style="{StaticResource PreferenceLabel}" />
                                             </DockPanel>

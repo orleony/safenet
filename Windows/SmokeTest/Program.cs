@@ -76,6 +76,7 @@ try
     Console.WriteLine("PASS all seven inspector tabs select and display their actual content");
     await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-dark.png", dark: true);
     await InspectorSmoke.VerifyDarkSettingsAsync(panel, screenshots);
+    await InspectorSmoke.VerifyPointerControlsAsync(panel, screenshots);
 
     await InspectorSmoke.HidePanelAsync(panel);
     var menu = await SendAsync("menu");

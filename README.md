@@ -14,6 +14,11 @@
 </p>
 
 <p align="center">
+  <strong><a href="https://github.com/orleony/safenet/actions/runs/46956464955/artifacts/15646182235">↓ Скачать для Windows x64</a></strong>
+  · ZIP-архив · <a href="#windows-x64">Инструкция по запуску</a>
+</p>
+
+<p align="center">
   <a href="#установка">Установка</a> ·
   <a href="#что-происходит-при-смене-сети">Как работает</a> ·
   <a href="#настройка">Настройка</a> ·
@@ -46,6 +51,14 @@ SafeNet реагирует на события macOS и регулярно св�
 1. В разделе **Assets** скачайте `SafeNet-<версия>.zip` и распакуйте его.
 2. Перетащите `SafeNet.app` в «Программы» и откройте. SafeNet подписан ad hoc, без нотаризации Apple. Если macOS заблокирует первый запуск, разовое подтверждение доступно в «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть». [Справка Apple](https://support.apple.com/en-us/102445)
 3. Нажмите значок SafeNet в строке меню и выберите «Открыть панель».
+
+### Windows x64
+
+1. Войдите в GitHub и скачайте [SafeNet-Windows-x64.zip](https://github.com/orleony/safenet/actions/runs/46956464955/artifacts/15646182235).
+2. Распакуйте архив целиком и запустите `SafeNet.exe` из папки `SafeNet-Windows`.
+3. Если при запуске Windows попросит среду .NET, установите [**.NET Desktop Runtime 10 x64**](https://dotnet.microsoft.com/download/dotnet/10.0) и снова откройте SafeNet.
+
+[Последние успешные сборки Windows](https://github.com/orleony/safenet/actions/workflows/windows.yml?query=branch%3Awin+is%3Asuccess) · [Руководство для Windows](Windows/README.md)
 
 ## Настройка
 

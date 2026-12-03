@@ -659,6 +659,15 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         }
     }
 
+    private void SettingsSectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is TabControl tabs && tabs.IsLoaded && ReferenceEquals(e.Source, tabs))
+        {
+            SectionScroll.ScrollToTop();
+            WindowMotion.FadeTabContent(tabs);
+        }
+    }
+
     private void ArrangeProtectionSettings(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged || sender is not Grid { Children.Count: 2 } grid)

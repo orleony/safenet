@@ -25,6 +25,7 @@ internal static class WindowsTheme
         Set("Surface", "#F0F0F5", "#1B1B1B", SystemColors.WindowColor);
         Set("PopoverSurface", "#FCFBFBFD", "#FC1B1B1B", SystemColors.WindowColor);
         Set("PrimaryText", "#1D1D1F", "#F4F4F2", SystemColors.WindowTextColor);
+        Set("PopupSelectionText", "#1D1D1F", "#F4F4F2", SystemColors.HighlightTextColor);
         Set("SecondaryText", "#636366", "#AAA9A6", SystemColors.WindowTextColor);
         Set("Hairline", "#DCDCE4", "#343434", SystemColors.WindowTextColor);
         var accent = SelectAccent(settings.Accent, dark);

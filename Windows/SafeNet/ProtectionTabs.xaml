@@ -66,7 +66,7 @@
                 </Setter.Value>
             </Setter>
         </Style>
-        <Style x:Key="Picker" TargetType="ComboBox">
+        <Style x:Key="Picker" TargetType="ComboBox" BasedOn="{StaticResource SafeNetPicker}">
             <Setter Property="MinHeight" Value="28" />
             <Setter Property="Padding" Value="7,2" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -135,7 +135,7 @@
             </Setter>
         </Style>
         <Style x:Key="PreferenceRow" TargetType="DockPanel">
-            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="Margin" Value="0,0,0,5" />
             <Setter Property="LastChildFill" Value="True" />
         </Style>
         <Style x:Key="PreferenceLabel" TargetType="TextBlock">
@@ -559,7 +559,8 @@
         <DataTemplate x:Key="Settings">
             <StackPanel>
                 <TextBlock Text="Настройки" Style="{StaticResource Heading}" />
-                <TabControl ItemContainerStyle="{StaticResource PanelTabStyle}" BorderThickness="0" Margin="0,2,0,0" Padding="0">
+                <TabControl ItemContainerStyle="{StaticResource PanelTabStyle}" BorderThickness="0" Margin="0,2,0,0" Padding="0"
+                            AutomationProperties.AutomationId="SettingsSections" SelectionChanged="SettingsSectionChanged">
                     <TabControl.Template>
                         <ControlTemplate TargetType="TabControl">
                             <DockPanel>
@@ -570,7 +571,7 @@
                             </DockPanel>
                         </ControlTemplate>
                     </TabControl.Template>
-                    <TabItem Header="Защита">
+                    <TabItem Header="Защита" AutomationProperties.AutomationId="ProtectionSettingsSection">
                         <StackPanel Margin="0,12,0,0">
                             <Border Style="{StaticResource SettingsCard}" Margin="0,0,0,14">
                                 <TextBlock TextWrapping="Wrap">
@@ -600,9 +601,10 @@
                                             </DockPanel>
                                             <Separator Style="{StaticResource SettingsSeparator}" />
                                             <DockPanel Style="{StaticResource PreferenceRow}">
-                                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource Picker}" Width="167"
+                                                <ComboBox DockPanel.Dock="Right" Style="{StaticResource Picker}" Width="207"
                                                           ItemsSource="{Binding TimeoutChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                                          SelectedValue="{Binding Preferences.OnTimeout}" AutomationProperties.Name="Действие после заморозки" />
+                                                          SelectedValue="{Binding Preferences.OnTimeout}" AutomationProperties.Name="Действие после заморозки"
+                                                          AutomationProperties.AutomationId="TimeoutActionPicker" />
                                                 <TextBlock Text="По истечении времени" Style="{StaticResource PreferenceLabel}" />
                                             </DockPanel>
                                             <Separator Style="{StaticResource SettingsSeparator}" />
@@ -704,13 +706,14 @@
                             </Grid>
                         </StackPanel>
                     </TabItem>
-                    <TabItem Header="Внешний вид">
+                    <TabItem Header="Внешний вид" AutomationProperties.AutomationId="AppearanceSettingsSection">
                         <Border Style="{StaticResource PanelCard}" Margin="0,12,0,0">
                             <StackPanel>
                                 <DockPanel Style="{StaticResource PreferenceRow}">
                                     <ComboBox DockPanel.Dock="Right" Style="{StaticResource Picker}" Width="230"
                                               ItemsSource="{Binding ThemeChoices}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                              SelectedValue="{Binding Preferences.Theme}" AutomationProperties.Name="Тема" />
+                                              SelectedValue="{Binding Preferences.Theme}" AutomationProperties.Name="Тема"
+                                              AutomationProperties.AutomationId="ThemePicker" />
                                     <TextBlock Text="Тема" Style="{StaticResource PreferenceLabel}" />
                                 </DockPanel>
                                 <DockPanel Style="{StaticResource PreferenceRow}">
@@ -757,7 +760,7 @@
                             </StackPanel>
                         </Border>
                     </TabItem>
-                    <TabItem Header="Система">
+                    <TabItem Header="Система" AutomationProperties.AutomationId="SystemSettingsSection">
                         <StackPanel Margin="0,12,0,0">
                             <Border Style="{StaticResource PanelCard}" Margin="0,0,0,12">
                                 <StackPanel>
@@ -813,7 +816,8 @@
                     </TabItem>
                 </TabControl>
                 <WrapPanel Margin="0,12,0,0">
-                    <Button Content="Сохранить настройки" Click="SavePreferences" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
+                    <Button Content="Сохранить настройки" Click="SavePreferences" Style="{StaticResource PrimaryButton}"
+                            AutomationProperties.AutomationId="SettingsSave" Margin="0,0,8,4" />
                     <Button Content="Отменить изменения" Click="ResetPreferences" Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
                 </WrapPanel>
             </StackPanel>
@@ -836,7 +840,8 @@
                 </Style>
             </TextBlock.Style>
         </TextBlock>
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer x:Name="SectionScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="SectionScroll">
             <ContentPresenter x:Name="SectionHost" Margin="24,20,24,25" />
         </ScrollViewer>
     </Grid>

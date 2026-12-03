@@ -10,6 +10,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Shell;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -57,7 +58,10 @@ public partial class MainWindow : Window
         PanelTabs.SelectionChanged += (_, e) =>
         {
             if (ReferenceEquals(e.Source, PanelTabs))
+            {
                 ResetCloseConfirmation();
+                WindowMotion.FadeTabContent(PanelTabs);
+            }
         };
     }
 
@@ -259,6 +263,9 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        var screen = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(this).Handle);
+        double workHeight = screen.WorkingArea.Height / VisualTreeHelper.GetDpi(this).DpiScaleY;
+        Height = Math.Clamp(Height, MinHeight, Math.Max(MinHeight, workHeight));
         ApplyCaptionMaterial();
     }
 

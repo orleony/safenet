@@ -45,6 +45,131 @@ internal static class InspectorSmoke
         WaitFor(() => IsWindowVisible(panel) ? null : "hidden", "inspector panel to hide");
     }, TimeSpan.FromSeconds(10));
 
+    internal static async Task VerifyDarkSettingsAsync(nint panel, string? screenshots)
+    {
+        await OnAutomationThreadAsync(() =>
+        {
+            var window = AutomationElement.FromHandle(panel);
+            SelectTab(window, "SettingsTab", "Настройки");
+            SelectTab(window, "ProtectionSettingsSection", "Заморозка и закрытие", "SettingsSections");
+            VerifySettingsFit(window, "Protection");
+        }, TimeSpan.FromSeconds(20));
+        await CaptureAsync(panel, screenshots, "settings-protection-dark.png", dark: true);
+
+        await VerifyPickerAsync(panel, "TimeoutActionPicker", "Держать замороженными", "Разморозить",
+            ["Закрыть приложения", "Держать замороженными", "Разморозить"], screenshots);
+
+        await OnAutomationThreadAsync(() =>
+        {
+            var window = AutomationElement.FromHandle(panel);
+            SelectTab(window, "SystemSettingsSection", "Обновления", "SettingsSections");
+            VerifySettingsFit(window, "System");
+        }, TimeSpan.FromSeconds(15));
+        await CaptureAsync(panel, screenshots, "settings-system-dark.png", dark: true);
+        await RestoreOverviewAsync(panel);
+    }
+
+    internal static async Task VerifyLightSettingsAsync(nint panel)
+    {
+        await OnAutomationThreadAsync(() =>
+        {
+            var window = AutomationElement.FromHandle(panel);
+            SelectTab(window, "SettingsTab", "Настройки");
+            SelectTab(window, "AppearanceSettingsSection", "Акцентный цвет", "SettingsSections");
+        }, TimeSpan.FromSeconds(20));
+        await VerifyPickerAsync(panel, "ThemePicker", "Светлая", "Тёмная", ["Системная", "Светлая", "Тёмная"]);
+        await RestoreOverviewAsync(panel);
+    }
+
+    private static Task RestoreOverviewAsync(nint panel) => OnAutomationThreadAsync(() =>
+        SelectTab(AutomationElement.FromHandle(panel), Tabs[0].Id, Tabs[0].Heading), TimeSpan.FromSeconds(10));
+
+    private static void VerifySettingsFit(AutomationElement window, string section)
+    {
+        var viewport = WaitFor(() => FindId(window, "SectionScroll"), "settings scroll viewport");
+        var save = WaitFor(() => FindId(window, "SettingsSave"), "settings save button");
+        WaitFor(() => !save.Current.IsOffscreen &&
+                      (!viewport.TryGetCurrentPattern(ScrollPattern.Pattern, out var item) ||
+                       item is ScrollPattern { Current.VerticallyScrollable: false })
+            ? save : null, $"{section} settings to fit at the default window size without vertical scrolling");
+        Console.WriteLine($"PASS {section} settings fit at the default window size");
+    }
+
+    private static async Task VerifyPickerAsync(nint panel, string id, string original, string alternative,
+        string[] labels, string? screenshots = null)
+    {
+        Rectangle? menuBounds = await Task.Run(() =>
+        {
+            var picker = FindPicker(panel, id);
+            WaitFor(() => IsSelected(picker, original) ? picker : null, $"{id} loaded value {original}");
+            OpenPicker(picker);
+            WaitFor(() => labels.All(label => FindVisibleChoice(picker, label) is not null) ? picker : null,
+                $"{id} visible choices");
+            var bounds = System.Windows.Rect.Empty;
+            foreach (string label in labels)
+            {
+                if (FindVisibleChoice(picker, label) is not { } choice)
+                    return (Rectangle?)null;
+                bounds.Union(choice.Current.BoundingRectangle);
+            }
+            return bounds.IsEmpty ? (Rectangle?)null : Rectangle.FromLTRB(
+                (int)Math.Ceiling(bounds.Left), (int)Math.Ceiling(bounds.Top),
+                (int)Math.Floor(bounds.Right), (int)Math.Floor(bounds.Bottom));
+        }).WaitAsync(TimeSpan.FromSeconds(20));
+
+        await CaptureAsync(panel, screenshots, "settings-dropdown-dark.png", dark: true, activate: false, darkPopup: menuBounds);
+        await OnAutomationThreadAsync(() =>
+        {
+            var picker = FindPicker(panel, id);
+            // Screen capture is optional and must not affect the required item-selection checks.
+            OpenPicker(picker);
+            SelectChoice(picker, alternative);
+            OpenPicker(picker);
+            SelectChoice(picker, original);
+            if (picker.GetCurrentPattern(ExpandCollapsePattern.Pattern) is ExpandCollapsePattern dropDown
+                && dropDown.Current.ExpandCollapseState == ExpandCollapseState.Expanded)
+                dropDown.Collapse();
+            Console.WriteLine($"PASS {id} displays its choices, selects {alternative}, and restores {original}");
+        }, TimeSpan.FromSeconds(25));
+    }
+
+    private static AutomationElement FindPicker(nint panel, string id)
+    {
+        var window = AutomationElement.FromHandle(panel);
+        return WaitFor(() => FindId(window, id) is { } picker && picker.Current.ControlType == ControlType.ComboBox
+            && picker.Current.IsEnabled && !picker.Current.IsOffscreen ? picker : null, $"visible {id} combo box");
+    }
+
+    private static void OpenPicker(AutomationElement picker)
+    {
+        var dropDown = (ExpandCollapsePattern)picker.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        if (dropDown.Current.ExpandCollapseState != ExpandCollapseState.Expanded)
+            dropDown.Expand();
+        WaitFor(() => dropDown.Current.ExpandCollapseState == ExpandCollapseState.Expanded ? picker : null,
+            "open settings dropdown");
+    }
+
+    private static AutomationElement? FindVisibleChoice(AutomationElement picker, string label)
+    {
+        var options = picker.FindAll(TreeScope.Descendants, Named(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+        return options.Cast<AutomationElement>().FirstOrDefault(option =>
+            option.Current.IsEnabled && !option.Current.IsOffscreen && MatchesLabel(option, label));
+    }
+
+    private static bool IsSelected(AutomationElement picker, string label) =>
+        ((SelectionPattern)picker.GetCurrentPattern(SelectionPattern.Pattern)).Current.GetSelection()
+        .Any(item => MatchesLabel(item, label));
+
+    private static bool MatchesLabel(AutomationElement item, string label) =>
+        item.Current.Name.Contains(label, StringComparison.Ordinal);
+
+    private static void SelectChoice(AutomationElement picker, string label)
+    {
+        var choice = WaitFor(() => FindVisibleChoice(picker, label), $"visible dropdown choice {label}");
+        ((SelectionItemPattern)choice.GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        WaitFor(() => IsSelected(picker, label) ? picker : null, $"selected dropdown choice {label}");
+    }
+
     internal static async Task VerifyQuickMenuAsync(int processId, nint panel, string? screenshots)
     {
         var menuHandle = await Task.Run(() =>
@@ -73,7 +198,8 @@ internal static class InspectorSmoke
         }, TimeSpan.FromSeconds(25));
     }
 
-    internal static async Task CaptureAsync(nint window, string? directory, string filename, bool dark)
+    internal static async Task CaptureAsync(nint window, string? directory, string filename, bool dark,
+        bool activate = true, Rectangle? darkPopup = null)
     {
         if (string.IsNullOrWhiteSpace(directory))
             return;
@@ -82,7 +208,7 @@ internal static class InspectorSmoke
         var token = deadline.Token;
         try
         {
-            await Task.Run(() => Capture(window, directory, filename, dark, token)).WaitAsync(token);
+            await Task.Run(() => Capture(window, directory, filename, dark, activate, darkPopup, token)).WaitAsync(token);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -94,10 +220,10 @@ internal static class InspectorSmoke
         // The caller and the runner's desktop never need keyboard focus. UI Automation runs on a worker MTA.
         Task.Run(action).WaitAsync(timeout);
 
-    private static void SelectTab(AutomationElement window, string id, string heading)
+    private static void SelectTab(AutomationElement window, string id, string heading, string tabsId = "InspectorTabs")
     {
         var tabs = WaitFor(() => window.FindFirst(TreeScope.Descendants,
-            Named(AutomationElement.AutomationIdProperty, "InspectorTabs")), "inspector tab strip");
+            Named(AutomationElement.AutomationIdProperty, tabsId)), tabsId);
         var tab = WaitFor(() => tabs.FindFirst(TreeScope.Descendants, new AndCondition(
             Named(AutomationElement.AutomationIdProperty, id),
             Named(AutomationElement.ControlTypeProperty, ControlType.TabItem))), id);
@@ -241,7 +367,8 @@ internal static class InspectorSmoke
         throw new TimeoutException($"Timed out waiting for {description}.");
     }
 
-    private static void Capture(nint window, string directory, string filename, bool dark, CancellationToken token)
+    private static void Capture(nint window, string directory, string filename, bool dark, bool activate,
+        Rectangle? darkPopup, CancellationToken token)
     {
         try
         {
@@ -251,17 +378,19 @@ internal static class InspectorSmoke
             {
                 if (GetForegroundWindow() != window)
                 {
-                    if (window != nint.Zero)
+                    if (activate && window != nint.Zero)
                         _ = SetForegroundWindow(window);
                 }
                 else
                 {
-                    using var bitmap = ReadWindowPixels(window);
+                    using var bitmap = ReadWindowPixels(window, out var windowBounds);
                     if (bitmap is not null && !token.IsCancellationRequested && GetForegroundWindow() == window
                         && MatchesTheme(bitmap, dark))
                     {
                         bitmap.Save(Path.Combine(directory, filename), ImageFormat.Png);
                         Console.WriteLine($"Captured {filename} from the Windows desktop ({bitmap.Width}×{bitmap.Height})");
+                        if (darkPopup is { } popup)
+                            VerifyDarkPopup(bitmap, windowBounds, popup);
                         return;
                     }
                 }
@@ -276,13 +405,13 @@ internal static class InspectorSmoke
         }
     }
 
-    private static Bitmap? ReadWindowPixels(nint window)
+    private static Bitmap? ReadWindowPixels(nint window, out NativeRectangle rectangle)
     {
         // DWM reports physical coordinates, so request the same coordinate system for the screen copy.
         nint previous = SetThreadDpiAwarenessContext(-4); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
         try
         {
-            if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out var rectangle, Marshal.SizeOf<NativeRectangle>()) < 0
+            if (DwmGetWindowAttribute(window, ExtendedFrameBounds, out rectangle, Marshal.SizeOf<NativeRectangle>()) < 0
                 && !GetWindowRect(window, out rectangle))
             {
                 return null;
@@ -354,6 +483,32 @@ internal static class InspectorSmoke
         }
         // Refuse blank/locked-desktop captures and label themes only when their pixels agree.
         return colors.Count >= 12 && (dark ? light < samples * 110L : light > samples * 150L);
+    }
+
+    private static void VerifyDarkPopup(Bitmap bitmap, NativeRectangle window, Rectangle popup)
+    {
+        popup.Offset(-window.Left, -window.Top);
+        popup.Inflate(-4, -4);
+        if (popup.Width < 40 || popup.Height < 30 ||
+            !new Rectangle(Point.Empty, bitmap.Size).Contains(popup))
+        {
+            Console.WriteLine("SKIP dropdown pixel assertion: the popup was not fully inside the captured window.");
+            return;
+        }
+
+        int samples = 0;
+        long light = 0;
+        for (int y = popup.Top; y < popup.Bottom; y += 4)
+        for (int x = popup.Left; x < popup.Right; x += 4)
+        {
+            Color color = bitmap.GetPixel(x, y);
+            light += (color.R * 2126 + color.G * 7152 + color.B * 722) / 10_000;
+            samples++;
+        }
+        double mean = (double)light / samples;
+        if (mean >= 130)
+            throw new InvalidOperationException($"The captured dark dropdown used a light surface (mean brightness {mean:F0}/255).");
+        Console.WriteLine($"PASS the visible dropdown surface is dark ({mean:F0}/255 mean brightness)");
     }
 
     [StructLayout(LayoutKind.Sequential)]

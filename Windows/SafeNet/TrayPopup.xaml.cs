@@ -58,6 +58,7 @@ public partial class TrayPopup : Window
         }
 
         Opacity = 1;
+        WindowMotion.FadeIn(this, 0.72);
         Activate();
         OpenButton.Focus();
     }
@@ -97,8 +98,7 @@ public partial class TrayPopup : Window
         }
 
         pauseMenu = new ContextMenu { PlacementTarget = PauseButton };
-        pauseMenu.SetResourceReference(ContextMenu.BackgroundProperty, "Surface");
-        pauseMenu.SetResourceReference(ContextMenu.ForegroundProperty, "PrimaryText");
+        pauseMenu.SetResourceReference(StyleProperty, "SafeNetPopupMenu");
         AddChoice($"{panel.DefaultPauseMinutes} мин (по умолчанию)", TimeSpan.FromMinutes(panel.DefaultPauseMinutes));
         AddChoice("5 мин", TimeSpan.FromMinutes(5));
         AddChoice("15 мин", TimeSpan.FromMinutes(15));
@@ -110,6 +110,7 @@ public partial class TrayPopup : Window
     private void AddChoice(string label, TimeSpan? pause)
     {
         var item = new MenuItem { Header = label };
+        item.SetResourceReference(StyleProperty, "SafeNetPopupMenuItem");
         item.Click += (_, _) => panel.PauseProtection(pause);
         pauseMenu!.Items.Add(item);
     }

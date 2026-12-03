@@ -5,198 +5,203 @@
              ShutdownMode="OnExplicitShutdown"
              ThemeMode="System">
     <Application.Resources>
-        <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
-        <Style x:Key="ProtectionDot" TargetType="Ellipse">
-            <Setter Property="Fill" Value="{DynamicResource SecondaryText}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
-                    <Setter Property="Fill" Value="{DynamicResource Active}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
-                    <Setter Property="Fill" Value="{DynamicResource Pending}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
-                    <Setter Property="Fill" Value="{DynamicResource Danger}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="CaptionButton" TargetType="Button">
-            <Setter Property="Width" Value="34" />
-            <Setter Property="Height" Value="30" />
-            <Setter Property="Margin" Value="2,0,0,0" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-            <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="HitArea" Background="{TemplateBinding Background}" CornerRadius="7"
-                                BorderBrush="Transparent" BorderThickness="1">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="HitArea" Property="Opacity" Value="0.78" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
-                    <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
-            <Style.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource CaptionClose}" />
-                    <Setter Property="Foreground" Value="{DynamicResource CaptionCloseText}" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="PanelTabStyle" TargetType="TabItem">
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TabItem">
-                        <Grid Background="Transparent">
-                            <Grid HorizontalAlignment="Center" Margin="5,0">
-                                <Border x:Name="Line" VerticalAlignment="Bottom" Height="2"
-                                        CornerRadius="1" Background="Transparent" />
-                                <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center" Margin="0,0,0,1">
-                                    <ContentPresenter ContentSource="Header" />
-                                </Viewbox>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="PickerStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="BooleanVisibility" />
+            <Style x:Key="ProtectionDot" TargetType="Ellipse">
+                <Setter Property="Fill" Value="{DynamicResource SecondaryText}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
+                        <Setter Property="Fill" Value="{DynamicResource Active}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
+                        <Setter Property="Fill" Value="{DynamicResource Pending}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
+                        <Setter Property="Fill" Value="{DynamicResource Danger}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="CaptionButton" TargetType="Button">
+                <Setter Property="Width" Value="34" />
+                <Setter Property="Height" Value="30" />
+                <Setter Property="Margin" Value="2,0,0,0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+                <Setter Property="shell:WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="HitArea" Background="{TemplateBinding Background}" CornerRadius="7"
+                                    BorderBrush="Transparent" BorderThickness="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="HitArea" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="HitArea" Property="Opacity" Value="0.78" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
+                        <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="CloseCaptionButton" TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+                <Style.Triggers>
+                    <Trigger Property="IsMouseOver" Value="True">
+                        <Setter Property="Background" Value="{DynamicResource CaptionClose}" />
+                        <Setter Property="Foreground" Value="{DynamicResource CaptionCloseText}" />
+                    </Trigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="PanelTabStyle" TargetType="TabItem">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TabItem">
+                            <Grid Background="Transparent">
+                                <Grid HorizontalAlignment="Center" Margin="5,0">
+                                    <Border x:Name="Line" VerticalAlignment="Bottom" Height="2"
+                                            CornerRadius="1" Background="Transparent" />
+                                    <Viewbox StretchDirection="DownOnly" VerticalAlignment="Center" Margin="0,0,0,1">
+                                        <ContentPresenter ContentSource="Header" />
+                                    </Viewbox>
+                                </Grid>
                             </Grid>
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-                            </Trigger>
-                            <Trigger Property="IsSelected" Value="True">
-                                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="ActionButton" TargetType="Button">
-            <Setter Property="MinHeight" Value="36" />
-            <Setter Property="Padding" Value="15,7" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-            <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Pill" Background="{TemplateBinding Background}" CornerRadius="18"
-                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
-                                Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Accent}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Pill" Property="Opacity" Value="0.78" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Pill" Property="Opacity" Value="0.48" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Background" Value="{DynamicResource AccentFill}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentStroke}" />
-            <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
-        </Style>
-        <Style x:Key="PanelCard" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource Surface}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="15" />
-            <Setter Property="Padding" Value="17,15" />
-        </Style>
-        <Style x:Key="FrozenCard" TargetType="Border" BasedOn="{StaticResource PanelCard}">
-            <Setter Property="Background" Value="{DynamicResource FreezeSurface}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource FreezeStroke}" />
-        </Style>
-        <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
-            <Setter Property="Foreground" Value="{DynamicResource Danger}" />
-            <Setter Property="Background" Value="{DynamicResource DangerFill}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource DangerStroke}" />
-        </Style>
-        <Style x:Key="StatusHaloBorder" TargetType="Border">
-            <Setter Property="Background" Value="{DynamicResource StatusHalo}" />
-            <Style.Triggers>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
-                    <Setter Property="Background" Value="{DynamicResource StatusHaloActive}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
-                    <Setter Property="Background" Value="{DynamicResource StatusHaloPending}" />
-                </DataTrigger>
-                <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
-                    <Setter Property="Background" Value="{DynamicResource StatusHaloDanger}" />
-                </DataTrigger>
-            </Style.Triggers>
-        </Style>
-        <Style x:Key="AddressDisplay" TargetType="TextBox">
-            <Setter Property="IsReadOnly" Value="True" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
-            <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
-            <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="TextBox">
-                        <Border Background="{TemplateBinding Background}">
-                            <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
-                                          HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
-                        </Border>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="TabGlyph" TargetType="Path">
-            <Setter Property="Width" Value="15" />
-            <Setter Property="Height" Value="15" />
-            <Setter Property="Stretch" Value="Uniform" />
-            <Setter Property="StrokeThickness" Value="1.25" />
-            <Setter Property="StrokeStartLineCap" Value="Round" />
-            <Setter Property="StrokeEndLineCap" Value="Round" />
-            <Setter Property="StrokeLineJoin" Value="Round" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
-        </Style>
-        <Style x:Key="RowLabel" TargetType="TextBlock">
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Margin" Value="0,4,14,4" />
-        </Style>
-        <Style x:Key="RowValue" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
-            <Setter Property="TextWrapping" Value="Wrap" />
-            <Setter Property="Margin" Value="0,4,0,4" />
-        </Style>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                                    <Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Line" Property="Background" Value="{DynamicResource Accent}" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="ActionButton" TargetType="Button">
+                <Setter Property="MinHeight" Value="36" />
+                <Setter Property="Padding" Value="15,7" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                <Setter Property="Background" Value="{DynamicResource ButtonFill}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Pill" Background="{TemplateBinding Background}" CornerRadius="18"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                    Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                </Trigger>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Pill" Property="Opacity" Value="0.78" />
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Pill" Property="Opacity" Value="0.48" />
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+                <Setter Property="Background" Value="{DynamicResource AccentFill}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentStroke}" />
+                <Setter Property="Foreground" Value="{DynamicResource AccentText}" />
+            </Style>
+            <Style x:Key="PanelCard" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource Surface}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Hairline}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="CornerRadius" Value="15" />
+                <Setter Property="Padding" Value="17,15" />
+            </Style>
+            <Style x:Key="FrozenCard" TargetType="Border" BasedOn="{StaticResource PanelCard}">
+                <Setter Property="Background" Value="{DynamicResource FreezeSurface}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource FreezeStroke}" />
+            </Style>
+            <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource ActionButton}">
+                <Setter Property="Foreground" Value="{DynamicResource Danger}" />
+                <Setter Property="Background" Value="{DynamicResource DangerFill}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource DangerStroke}" />
+            </Style>
+            <Style x:Key="StatusHaloBorder" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource StatusHalo}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Active">
+                        <Setter Property="Background" Value="{DynamicResource StatusHaloActive}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Pending">
+                        <Setter Property="Background" Value="{DynamicResource StatusHaloPending}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding StatusBrush}" Value="Danger">
+                        <Setter Property="Background" Value="{DynamicResource StatusHaloDanger}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="AddressDisplay" TargetType="TextBox">
+                <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+                <Setter Property="SelectionBrush" Value="{DynamicResource Accent}" />
+                <Setter Property="FontFamily" Value="Segoe UI Variable Display, Segoe UI" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="TextBox">
+                            <Border Background="{TemplateBinding Background}">
+                                <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                                              HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Hidden" />
+                            </Border>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="TabGlyph" TargetType="Path">
+                <Setter Property="Width" Value="15" />
+                <Setter Property="Height" Value="15" />
+                <Setter Property="Stretch" Value="Uniform" />
+                <Setter Property="StrokeThickness" Value="1.25" />
+                <Setter Property="StrokeStartLineCap" Value="Round" />
+                <Setter Property="StrokeEndLineCap" Value="Round" />
+                <Setter Property="StrokeLineJoin" Value="Round" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+                <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=TabItem}}" />
+            </Style>
+            <Style x:Key="RowLabel" TargetType="TextBlock">
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Margin" Value="0,4,14,4" />
+            </Style>
+            <Style x:Key="RowValue" TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,4,0,4" />
+            </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

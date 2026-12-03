@@ -75,6 +75,7 @@ try
     await InspectorSmoke.VerifyTabsAsync(panel);
     Console.WriteLine("PASS all seven inspector tabs select and display their actual content");
     await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-dark.png", dark: true);
+    await InspectorSmoke.VerifyDarkSettingsAsync(panel, screenshots);
 
     await InspectorSmoke.HidePanelAsync(panel);
     var menu = await SendAsync("menu");
@@ -88,11 +89,9 @@ try
     await ConfirmStoppedAsync();
     Console.WriteLine("PASS the fixture stays alive and suspended without confirming close");
 
-    if (!string.IsNullOrWhiteSpace(screenshots))
-    {
-        SetRules("NL", theme: "light");
-        await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-light.png", dark: false);
-    }
+    SetRules("NL", theme: "light");
+    await InspectorSmoke.VerifyLightSettingsAsync(panel);
+    await InspectorSmoke.CaptureAsync(panel, screenshots, "panel-light.png", dark: false);
 
     var allowed = await SendAsync("allow", "GB");
     if (allowed.Code != 0)

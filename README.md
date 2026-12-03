@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/orleony/safenet/actions/runs/46956464955/artifacts/15646182235">↓ Скачать для Windows x64</a></strong>
+  <strong><a href="https://github.com/orleony/safenet/actions/runs/47056028783/artifacts/15694148445">↓ Скачать для Windows x64</a></strong>
   · ZIP-архив · <a href="#windows-x64">Инструкция по запуску</a>
 </p>
 
@@ -54,7 +54,7 @@ SafeNet реагирует на события macOS и регулярно св�
 
 ### Windows x64
 
-1. Войдите в GitHub и скачайте [SafeNet-Windows-x64.zip](https://github.com/orleony/safenet/actions/runs/46956464955/artifacts/15646182235).
+1. Войдите в GitHub и скачайте [SafeNet-Windows-x64.zip](https://github.com/orleony/safenet/actions/runs/47056028783/artifacts/15694148445).
 2. Распакуйте архив целиком и запустите `SafeNet.exe` из папки `SafeNet-Windows`.
 3. Если при запуске Windows попросит среду .NET, установите [**.NET Desktop Runtime 10 x64**](https://dotnet.microsoft.com/download/dotnet/10.0) и снова откройте SafeNet.
 

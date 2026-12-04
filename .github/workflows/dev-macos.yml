@@ -10,7 +10,7 @@ permissions:
 
 concurrency:
   group: macos-dev-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -36,3 +36,41 @@ jobs:
             dist/SafeNet.zip
             dist/SafeNet.zip.sha256
           if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/dev' && github.repository == 'orleony/safenet'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: SafeNet-macOS-dev
+          path: release
+      - name: Publish SafeNet dev in GitHub Releases
+        working-directory: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c SafeNet.zip.sha256
+          mv SafeNet.zip SafeNet-dev.zip
+          sha256sum SafeNet-dev.zip > SafeNet-dev.zip.sha256
+
+          tag=dev-macos
+          notes="Тестовая сборка macOS для Intel и Apple Silicon из ветки dev. В SafeNet-dev.zip лежит SafeNet.app. Автообновление выключено. Коммит: $GITHUB_SHA."
+
+          if is_dev="$(gh release view "$tag" --json isDraft,isPrerelease --jq '.isPrerelease and (.isDraft | not)')"; then
+            if [ "$is_dev" != true ]; then
+              echo "Refusing to overwrite a draft or stable release."
+              exit 1
+            fi
+            gh release upload "$tag" SafeNet-dev.zip SafeNet-dev.zip.sha256 --clobber
+            gh release edit "$tag" --prerelease --latest=false --notes "$notes"
+          else
+            gh release create "$tag" SafeNet-dev.zip SafeNet-dev.zip.sha256 \
+              --target "$GITHUB_SHA" --title "SafeNet dev · macOS" --notes "$notes" \
+              --prerelease --latest=false
+          fi

@@ -80,8 +80,8 @@ public func sharedExitCountry(_ answers: [IPAnswer], minAgree: Int) -> String? {
 
 /// Pure policy. Evaluation order (first match wins; any uncertainty = freeze):
 ///  1. offline            -> .offline (checked before everything, trusted network included: no link, nothing to trust)
-///  2. trusted network    -> .ok (online on a known network: VPN not required, leak/IP checks skipped)
-///     built-in VPN down  -> freeze(.vpnDown) (switched on in SafeNet, tunnel not up)
+///  2. built-in VPN down  -> freeze(.vpnDown) (explicitly enabled, tunnel not up)
+///     trusted network    -> .ok (online on a known network with no active VPN requirement)
 ///     empty allow list   -> freeze(.noAllowList) (nothing can pass; the Guard never closes for it)
 ///  3. ipv6 / route leak  -> freeze (always); dns leak -> freeze only in .block mode (.warn/.off never freeze here)
 ///  4. confirmation       -> need >= minAgree answers with identical IP AND country (minAgree < 1 is treated as 1;
@@ -94,8 +94,8 @@ public func sharedExitCountry(_ answers: [IPAnswer], minAgree: Int) -> String? {
 public func evaluate(_ o: Observation, allow: AllowList, minAgree: Int, dnsCheck: DNSCheckMode,
                      routeHosts: Set<String>? = nil) -> Verdict {
     guard o.online else { return .offline }
-    if o.trustedNetwork { return .ok }
     if o.vpnDown { return .freeze(.vpnDown) }
+    if o.trustedNetwork { return .ok }
     if allow.ips.isEmpty && allow.countries.isEmpty { return .freeze(.noAllowList) }
     let v6 = o.leakInputs.map { $0.checkIPv6 && detectIPv6Leak(answers: $0.ipv6Answers, allow: allow) } ?? o.ipv6Leak
     if v6 { return .freeze(.ipv6Leak) }

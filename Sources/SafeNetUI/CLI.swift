@@ -86,6 +86,9 @@ public final class CLIService {
         case .panel:
             openPanel { ok in reply(ok ? IPCResponse(ok: true, text: "Окно SafeNet открыто")
                                        : .error("Не удалось открыть окно SafeNet")) }
+        case .browserStatus:
+            guard testMode == nil else { return reply(.error("Тестовый режим")) }
+            perform { e in reply(IPCResponse(ok: true, text: "", data: e.browserProtectionStatus())) }
         case .status:
             perform { [paths, testMode, configReadOnly] e in
                 reply(IPCResponse(ok: true, text: CLIStatusText.make(

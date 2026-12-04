@@ -39,6 +39,10 @@ if args.count >= 2, args[1] == "--vpn-helper" {
     exit(VPNHelperDaemon.run(arguments: Array(args.dropFirst(2))))
 }
 
+if args.dropFirst().first == "--browser-bridge" {
+    exit(BrowserBridge.run(arguments: Array(args.dropFirst(2))))
+}
+
 if isCLIInvocation(args) {
     exit(runCLIClient(Array(args.dropFirst()),
                       out: { print($0) },

@@ -50,16 +50,32 @@ public final class LiveSystem {
         // Single instance, before the Freezer touches the journal. Busy = another SafeNet runs, or
         // the watchdog of a just-quit one is still resuming its apps (up to ~10 s): wait for it.
         instanceLock = InstanceLock(url: InstanceLock.path(forJournal: paths.journal))
+        let recovered = env["SAFENET_RECOVERED"] == "1"
+        testMode = TestMode.from(environment: env)
+        if recovered {
+            // Arm fallback before the old watchdog grants journal ownership. If we die
+            // immediately after the grant, our own watchdog already covers that gap.
+            watchdog = WatchdogLauncher(journal: paths.journal, relaunch: false)
+            guard watchdog.start() else { exit(1) }
+            var byte: UInt8 = 1
+            guard Darwin.write(STDOUT_FILENO, &byte, 1) == 1,
+                  Darwin.read(STDIN_FILENO, &byte, 1) == 1, byte == 1 else { exit(1) }
+        } else {
+            watchdog = WatchdogLauncher(journal: paths.journal,
+                relaunch: testMode == nil && Bundle.main.bundleURL.pathExtension == "app")
+        }
         switch instanceLock.acquire(timeout: InstanceLock.appWait) {
         case .acquired: lockProblem = nil
-        case .busy: LiveSystem.refuseSecondInstance()
+        case .busy:
+            if recovered { exit(0) }
+            LiveSystem.refuseSecondInstance()
         case .unavailable(let e):
+            if recovered { exit(1) }
             // Not "already running": the lock file cannot be opened (support dir unwritable?).
             // Fail safe: protection still starts (as before the lock existed); the user is told.
             NSLog("SafeNet: safenet.lock unavailable (errno %d); single-instance check skipped", e)
             lockProblem = "Не удалось открыть safenet.lock (ошибка \(e)): проверка «второй экземпляр» отключена. Не запускайте SafeNet дважды."
         }
-        testMode = TestMode.from(environment: env)
         configReadOnly = testMode != nil && (env["SAFENET_CONFIG_DIR"] ?? "").isEmpty
         let q = queue
         let freezer = Freezer(table: SystemProcessTable(), signaler: KillSignaler(), journal: paths.journal)
@@ -166,7 +182,7 @@ public final class LiveSystem {
             NSLog("SafeNet: TEST MODE without SAFENET_CONFIG_DIR: config.yaml is read-only for this run")
         }
         engine = Engine(deps: d)
-        watchdog = WatchdogLauncher(journal: paths.journal)
+        engine.setVPN(required: VPNStore(url: paths.dir.appendingPathComponent("vpn.json")).load().enabled, up: false)
 
         let offlineSource: ((Bool) -> NetSnapshot)? = testMode?.offline == true ? { _ in snapshotNow() } : nil
         monitor = NetworkMonitor(snapshotSource: offlineSource) { [weak self] snap in
@@ -280,24 +296,43 @@ final class WatchdogLauncher {
     private var stopping = false
     private var backoff: TimeInterval = 1
 
-    init(journal: URL) { self.journal = journal }
+    private let relaunch: Bool
+    private var cleanExit: FileHandle?
 
-    func start() {
-        lock.lock(); stopping = false; lock.unlock()
-        spawn()
+    init(journal: URL, relaunch: Bool) { self.journal = journal; self.relaunch = relaunch }
+
+    @discardableResult
+    func start() -> Bool {
+        lock.lock()
+        let started = process != nil
+        lock.unlock()
+        return started || spawn()
     }
 
     /// Stops restarting. The child is left alone: it exits by itself once we are gone, after
     /// resuming anything still journaled.
-    func stop() { lock.lock(); stopping = true; lock.unlock() }
-
-    private func spawn() {
+    func stop() {
         lock.lock(); defer { lock.unlock() }
-        guard !stopping, let exe = Bundle.main.executableURL else { return }
+        stopping = true
+        if let handle = cleanExit {
+            var byte: UInt8 = 1
+            _ = Darwin.write(handle.fileDescriptor, &byte, 1)
+            cleanExit = nil
+        }
+    }
+
+    @discardableResult
+    private func spawn() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard !stopping, let exe = Bundle.main.executableURL else { return false }
         let p = Process()
         p.executableURL = exe
         p.arguments = ["--watchdog", "\(getpid())", journal.path]
-        p.standardInput = FileHandle.nullDevice
+        let pipe = Pipe()
+        p.standardInput = pipe
+        var env = ProcessInfo.processInfo.environment
+        env["SAFENET_WATCHDOG_RELAUNCH"] = relaunch ? "1" : "0"
+        p.environment = env
         p.standardOutput = FileHandle.nullDevice
         let started = Date()
         p.terminationHandler = { [weak self] _ in
@@ -316,10 +351,13 @@ final class WatchdogLauncher {
         do {
             try p.run()
             process = p
+            cleanExit = pipe.fileHandleForWriting
+            return true
         } catch {
             NSLog("SafeNet: cannot start watchdog: %@", "\(error)")
             let delay = min(backoff * 2, 30); backoff = delay
             DispatchQueue.global().asyncAfter(deadline: .now() + delay) { [weak self] in self?.spawn() }
+            return false
         }
     }
 }

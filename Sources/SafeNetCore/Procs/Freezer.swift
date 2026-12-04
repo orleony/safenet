@@ -81,6 +81,9 @@ public final class Freezer {
     /// pid -> start time (seconds since 1970) of processes this freezer stopped; mirrored on disk.
     private var frozen: [Int32: Double]
 
+    // A crash can land between the durable journal write and SIGSTOP.
+    private var needsConfirmation = Set<Int32>()
+
     public convenience init(table: ProcessTable, signaler: Signaler, journal: URL) {
         self.init(table: table, signaler: signaler, journal: journal, selfPID: getpid(), myUID: getuid())
     }
@@ -95,6 +98,25 @@ public final class Freezer {
     }
 
     public var frozenPIDs: Set<Int32> { withLock { Set(frozen.keys) } }
+
+    public var confirmedFrozenPIDs: Set<Int32> { withLock { Set(frozen.keys).subtracting(needsConfirmation) } }
+
+    /// Keep crash leftovers stopped. A verified current match will be stopped again and
+    /// attributed by the Guard. An unavailable snapshot is retried during normal reconciliation.
+    public func prepareForRecovery() {
+        withLock {
+            guard !frozen.isEmpty else { return }
+            if let snapshot = table.snapshot(), !snapshot.isEmpty {
+                let current = Self.index(snapshot)
+                let valid = frozen.filter { pid, start in
+                    guard let p = current[pid] else { return false }
+                    return p.uid == myUID && Self.same(p.startTime, start)
+                }
+                if valid != frozen { frozen = valid; try? journal.save(valid) }
+            }
+            needsConfirmation = Set(frozen.keys)
+        }
+    }
 
     /// Freezes the given processes plus their descendants. Stale entries (pid now has another
     /// start time, or is gone) and protected processes are skipped; already frozen ones are not
@@ -111,15 +133,16 @@ public final class Freezer {
                 roots[c.pid] = c
             }
             // Children of processes frozen earlier also count (helpers spawned later).
-            for (pid, start) in frozen {
+            for (pid, start) in frozen where !needsConfirmation.contains(pid) {
                 if let c = byPID[pid], Self.same(c.startTime, start), !protected(c) { roots[pid] = c }
             }
             let targets = withDescendants(roots, in: current)
             let new = targets.values
-                .filter { p in frozen[p.pid].map { !Self.same(p.startTime, $0) } ?? true }
+                .filter { p in needsConfirmation.contains(p.pid) || (frozen[p.pid].map { !Self.same(p.startTime, $0) } ?? true) }
                 .sorted { $0.pid < $1.pid }
             guard !new.isEmpty else { return [] }
 
+            let previous = frozen
             var next = frozen
             for p in new { next[p.pid] = p.startTime.timeIntervalSince1970 }
             do { try journal.save(next) } catch { return [] }   // no durable journal -> no SIGSTOP
@@ -127,7 +150,13 @@ public final class Freezer {
 
             var done: [ProcInfo] = []
             for p in new {
-                if signaler.send(SIGSTOP, to: p.pid) { done.append(p) } else { frozen[p.pid] = nil }
+                if signaler.send(SIGSTOP, to: p.pid) {
+                    needsConfirmation.remove(p.pid)
+                    done.append(p)
+                } else if previous[p.pid].map({ Self.same(p.startTime, $0) }) != true {
+                    needsConfirmation.remove(p.pid)
+                    frozen[p.pid] = nil
+                }
             }
             if done.count != new.count { try? journal.save(frozen) }
             return done
@@ -182,6 +211,7 @@ public final class Freezer {
             for (pid, start) in frozen { entries[pid] = start }
             let remaining = Self.resume(entries, table: table, signaler: signaler, selfPID: selfPID, myUID: myUID)
             frozen = remaining
+            needsConfirmation.formIntersection(remaining.keys)
             try? journal.save(remaining)
             return Set(remaining.keys)
         }
@@ -201,6 +231,7 @@ public final class Freezer {
             var next = entries.filter { !pids.contains($0.key) }
             for (pid, start) in remaining { next[pid] = start }
             frozen = next
+            needsConfirmation.formIntersection(next.keys)
             if !subset.isEmpty { try? journal.save(next) }
             return Set(remaining.keys)
         }
@@ -255,12 +286,8 @@ public final class Freezer {
     // MARK: Watchdog
 
     /// Watchdog mode (`SafeNetApp --watchdog <parentPID> <journal>`, started by the app).
-    /// Blocks while `parent` lives (kqueue NOTE_EXIT plus a 0.5 s liveness poll that also
-    /// notices re-parenting, which catches pid reuse), then takes the instance lock
-    /// (`InstanceLock`, next to the journal): when a relaunched app already holds it, it returns
-    /// at once and leaves everything to that app's reconcile. Otherwise it resumes every
-    /// journaled process whose start time still matches, retrying for ~10 s; entries it could
-    /// not resolve stay in the journal for the next app start. The caller then exits.
+    /// On unexpected exit of a packaged app, offer its journal to one recovery launch.
+    /// A clean exit, failed handoff or a second crash falls back to identity-checked resume.
     public static func runWatchdog(parent: Int32, journal: URL) {
         let wasChild = getppid() == parent
         let alive: () -> Bool = {
@@ -289,9 +316,44 @@ public final class Freezer {
                  selfPID: getpid(), myUID: getuid(), isParentAlive: alive, wait: wait,
                  // busy = a relaunched app owns the journal: yield. Unavailable (cannot open the lock
                  // file) = nobody can own it: fail safe, resume as before the lock existed.
-                 acquireLock: { lock.acquire(timeout: 1) != .busy })
+                 acquireLock: { lock.acquire(timeout: 1) != .busy },
+                 handoff: {
+                     guard lock.isHeld, ProcessInfo.processInfo.environment["SAFENET_WATCHDOG_RELAUNCH"] == "1",
+                           unexpectedExit(fd: STDIN_FILENO), let executable = Bundle.main.executableURL else { return false }
+                     return launchRecovery(executable: executable, lock: lock)
+                 })
         lock.release()
         if kq >= 0 { Darwin.close(kq) }
+    }
+
+    // The parent owns the only writer. EOF means a crash, a byte means intentional shutdown.
+    static func unexpectedExit(fd: Int32) -> Bool {
+        var event = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        var byte: UInt8 = 0
+        return poll(&event, 1, 0) > 0 && read(fd, &byte, 1) == 0
+    }
+
+    static func launchRecovery(executable: URL, lock: InstanceLock, readyTimeoutMS: Int32 = 6000) -> Bool {
+        let child = Process()
+        child.executableURL = executable
+        var env = ProcessInfo.processInfo.environment
+        env.removeValue(forKey: "SAFENET_WATCHDOG_RELAUNCH")
+        env["SAFENET_RECOVERED"] = "1"
+        child.environment = env
+        let ready = Pipe()
+        child.standardOutput = ready
+        let grant = Pipe()
+        child.standardInput = grant
+        do { try child.run() } catch { return false }
+        defer { try? grant.fileHandleForWriting.close() }
+        // Keep ownership through startup. On timeout, closing the grant pipe prevents a
+        // late launch from racing fallback. Only an armed successor can receive the grant.
+        let fd = ready.fileHandleForReading.fileDescriptor
+        var event = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        var byte: UInt8 = 0
+        guard poll(&event, 1, readyTimeoutMS) > 0, read(fd, &byte, 1) == 1, byte == 1 else { return false }
+        lock.release()
+        return write(grant.fileHandleForWriting.fileDescriptor, &byte, 1) == 1
     }
 
     /// Testable core of the watchdog.
@@ -299,9 +361,14 @@ public final class Freezer {
     /// apart, ~0.5 s each in production), keeping them journaled for the next app start.
     static func watchdog(journal url: URL, table: ProcessTable, signaler: Signaler, selfPID: Int32, myUID: uid_t,
                          isParentAlive: () -> Bool, wait: () -> Void, retries: Int = 20,
-                         acquireLock: () -> Bool = { true }) {
+                         acquireLock: () -> Bool = { true }, handoff: (() -> Bool)? = nil) {
         while isParentAlive() { wait() }
         guard acquireLock() else { return }          // a new instance owns the journal now
+        if let handoff = handoff {
+            if handoff() { return }
+            // A failed handoff may have released the lock. A concurrent manual launch wins.
+            guard acquireLock() else { return }
+        }
         let j = FreezeJournal(url: url)
         var entries = j.load()
         var attempt = 0

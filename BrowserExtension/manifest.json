@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "SafeNet",
+  "description": "Приостанавливает выбранные сайты по состоянию SafeNet и проверяет WebRTC.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyf6tOUfTYdShPy4O42eU3uAF1MJCY9qpZWS4qxt8ovK8OkGidZ+1d9BNhwFGqnUX84sw0P483fqk9EMSzVLCIITOR/3umqwGn1z3TpUadu/EXCaMdJTL7yldozlUwcJb1Xwl0otAlPyxZPObCArXpv10U7oRiwP8dhxtRVwmdReduHxFxvPRjUq8rpYeoNckv0Lm/rhHexIGRwFD4bQaOym+i8C2resqKqh/eoeicJG2eDuP1BSvCM/xVktgOj94pJj2Jxve+BkceIsfYXBJ6N8sxfWvCBwrF3+zj6KS3VVXHQtORJ9/J1Wgv44sRiQRtKG96wSc26BLU+dPj4PEywIDAQAB",
+  "permissions": ["alarms", "declarativeNetRequest", "nativeMessaging", "privacy", "storage", "tabs"],
+  "incognito": "not_allowed",
+  "background": { "service_worker": "worker.mjs", "type": "module" },
+  "action": { "default_popup": "popup.html", "default_title": "SafeNet" }
+}

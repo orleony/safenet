@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SafeNet</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="popup.mjs"></script>
+</head>
+<body class="popup">
+  <header>
+    <h1>SafeNet</h1>
+    <div class="status" id="status" role="status">Загрузка…</div>
+  </header>
+  <main>
+    <section aria-labelledby="protection-title">
+      <h2 id="protection-title">Защита сайтов</h2>
+      <p id="protection-detail">Получаем состояние SafeNet.</p>
+      <form id="protection-form">
+        <fieldset id="protection-fields" disabled>
+          <label class="check"><input id="enabled" type="checkbox"> Включить защиту выбранных сайтов</label>
+          <label for="domains">Домены</label>
+          <textarea id="domains" rows="4" spellcheck="false" aria-describedby="domain-detail"></textarea>
+          <p id="domain-detail" class="muted">По одному домену в строке. Правило включает его поддомены.</p>
+          <button type="submit">Применить</button>
+        </fieldset>
+        <p id="save-result" role="status" hidden></p>
+      </form>
+    </section>
+
+    <section aria-labelledby="zone-title">
+      <h2 id="zone-title">Страна и часовой пояс</h2>
+      <dl>
+        <div><dt>Страна выхода</dt><dd id="country">—</dd></div>
+        <div><dt>Пояс браузера</dt><dd id="zone">—</dd></div>
+      </dl>
+      <p id="offset-hint" class="muted" hidden></p>
+    </section>
+
+    <section aria-labelledby="rtc-title">
+      <h2 id="rtc-title">WebRTC</h2>
+      <label class="check"><input id="restrict" type="checkbox" disabled> Ограничить UDP вне прокси</label>
+      <p id="rtc-policy" class="muted" role="status">Читаем настройку Chrome…</p>
+      <p>Проверка отправит STUN-запрос на сервер Google, который увидит исходящий IP. Результат виден только здесь.</p>
+      <button id="rtc-check" type="button" class="secondary">Проверить через STUN Google</button>
+      <div id="rtc-result" role="status" hidden></div>
+    </section>
+  </main>
+</body>
+</html>

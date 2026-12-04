@@ -103,7 +103,12 @@ public final class Engine {
     private var snapshot: NetSnapshot?
     private var routes: [RouteResult]?
     private var freshRoutesPending = false
+    private var browserLeaseUntil: TimeInterval = -.infinity
+    private var browserEvidence: (generation: Int, checked: TimeInterval)?
+    private var sleeping = false
+    private var browserActive: Bool { deps.clock.uptime < browserLeaseUntil }
     private var lastSample: NetworkSampler.Sample?
+    private var lastFullIP: String?   // history only, never used for a verdict or allow action
     private var lastAnswers: [IPAnswer] = []
     private var lastCheck: Date?
     private var checking = false
@@ -185,18 +190,16 @@ public final class Engine {
         guard !running else { return }
         running = true
         if let e = startupError { onConfigError?(e); startupError = nil }
-        // Startup recovery: resume whatever a previous run left stopped (retried, then each tick).
-        var left = deps.freezer.reconcile()
-        var tries = 0
-        while !left.isEmpty && tries < 5 { usleep(100_000); left = deps.freezer.reconcile(); tries += 1 }
-        guardian.adoptUnresolved(left)               // keep retrying them every tick
+        deps.freezer.prepareForRecovery()
+        freshRoutesPending = true
 
         guardian.onChange = { [weak self] _ in self?.publish() }
         // Guard requests (network change, wake, end of pause) do not reset the backoff themselves:
         // networkChanged / didWake already did.
         guardian.onCheckRequested = { [weak self] in self?.check(.full) }
         guardian.onAllowIP = { [weak self] ip in
-            self?.updateConfig { c in if !c.allow.ips.contains(ip) { c.allow.ips.append(ip) } }
+            guard let self = self, Engine.confirmed(Engine.quorumAnswers(self.lastAnswers), minAgree: self.config.minAgree)?.ip == ip else { return }
+            self.updateConfig { c in if !c.allow.ips.contains(ip) { c.allow.ips.append(ip) } }
         }
         if watchConfig {
             deps.store.watch(queue: deps.queue ?? DispatchQueue(label: "safenet.engine.config")) { [weak self] r in
@@ -241,29 +244,42 @@ public final class Engine {
     // MARK: Events
 
     /// The network monitor saw a change (also the first snapshot after start).
-    public func networkChanged(_ s: NetSnapshot) {
+    public func networkChanged(_ s: NetSnapshot) { beginNetworkChange(s) }
+
+    private func beginNetworkChange(_ s: NetSnapshot?) {
         guard running else { return }
         snapshot = s
+        invalidateNetworkEvidence()
+        guardian.networkChanged(vpnDown: vpnRequired && !vpnUp)
+        updateRouteSchedule(after: 0)
+        publish()
+    }
+
+    private func invalidateNetworkEvidence() {
         netGen += 1
+        lastSample = nil
+        lastAnswers = []
+        lastCheck = nil
+        lastFullAt = nil
         routes = nil
         freshRoutesPending = true
         deps.resetBackoff()
-        guardian.networkChanged()                   // requests a check through onCheckRequested
-        updateRouteSchedule(after: 0)
     }
 
-    public func willSleep() { guardian.willSleep() }
+    public func willSleep() {
+        sleeping = true
+        guardian.willSleep()
+    }
 
     public func didWake() {
         guard running else { return }
+        sleeping = false
         snapshot = nil                              // re-read: the network may be different now
-        netGen += 1
-        routes = nil
-        freshRoutesPending = true
-        deps.resetBackoff()
+        invalidateNetworkEvidence()
         guardian.didWake()
         guardian.networkChanged()
         updateRouteSchedule(after: 2)
+        publish()
     }
 
     /// Starts a FULL check now (all services; coalesced with one in flight). Used at start, on
@@ -296,21 +312,23 @@ public final class Engine {
         if mode == .cheap {
             guard Engine.cheapConfirms(answers, last: lastAnswers, minAgree: config.minAgree,
                                        cheapCount: selectedCheapCount) else {
+                browserEvidence = nil
                 check(.full)                         // changed IP, too few answers, nothing confirmed
                 return
             }
             // Unchanged IP: keep the last FULL answers (country included) and re-evaluate (DNS,
             // routes, trusted network may have changed).
         } else {
-            let before = Engine.confirmed(Engine.quorumAnswers(lastAnswers), minAgree: config.minAgree)
             lastAnswers = answers
             lastFullAt = deps.clock.uptime
             let now = Engine.confirmed(Engine.quorumAnswers(answers), minAgree: config.minAgree)
-            if let b = before, let n = now, b.ip != n.ip {
+            if let old = lastFullIP, let n = now, old != n.ip {
                 // Local history only; the address itself is not written (and never notified).
                 deps.log.append(Event(date: deps.clock.now, kind: .ipChanged, app: nil, detail: ""))
             }
+            lastFullIP = now?.ip
         }
+        browserEvidence = (netGen, deps.clock.uptime)
         evaluateAndApply()
         if recheck { recheck = false; check(.full) }
     }
@@ -322,7 +340,7 @@ public final class Engine {
     }
 
     private func pollTick() {
-        guard running, !AppCatalog.appIDs(in: config).isEmpty else { return }
+        guard running, !sleeping, browserActive || !AppCatalog.appIDs(in: config).isEmpty else { return }
         let due = lastFullAt.map { deps.clock.uptime - $0 >= deps.fullRefreshInterval } ?? true
         check(due || selectedCheapCount == 0 ? .full : .cheap)
     }
@@ -362,11 +380,9 @@ public final class Engine {
     /// the exit address changes: a full check runs.
     public func setVPN(required: Bool, up: Bool) {
         guard required != vpnRequired || up != vpnUp else { return }
-        let cameUp = up && !vpnUp
         vpnRequired = required; vpnUp = up
         guard running else { return }
-        evaluateAndApply()
-        if cameUp || !required { deps.resetBackoff(); check(.full) }
+        beginNetworkChange(nil)
     }
 
     // MARK: Actions
@@ -514,7 +530,7 @@ public final class Engine {
     }
 
     /// Route checking is meaningful (and allowed to touch the network) only with protected apps.
-    var routesActive: Bool { config.routeCheck && !AppCatalog.appIDs(in: config).isEmpty }
+    var routesActive: Bool { config.routeCheck && (browserActive || !AppCatalog.appIDs(in: config).isEmpty) }
 
     private func updateRouteSchedule(after delay: TimeInterval) {
         routeTimer?.cancel(); routeTimer = nil
@@ -538,6 +554,46 @@ public final class Engine {
             }
             self.updateRouteSchedule(after: gen == self.netGen ? self.deps.routeInterval : 0)
         }
+    }
+
+    // A native client renews the lease only while its site protection is enabled. No browser
+    // history, domain, or address is transferred. A current whole-network verdict uses the
+    // common allow list independently of the desktop app count or the aggregated guard state.
+    func browserProtectionStatus() -> [String: String] {
+        let hadClient = browserActive
+        let hadRoutes = routesActive
+        let now = deps.clock.uptime
+        browserLeaseUntil = now + 8
+        if !hadRoutes && routesActive {
+            routes = nil
+            freshRoutesPending = true
+            updateRouteSchedule(after: 0)
+        }
+
+        let interval = max(1, min(config.checkInterval, 15))
+        let age = browserEvidence.map { now - $0.checked } ?? .infinity
+        if !sleeping && !checking {
+            if !hadClient { check(.full) }
+            else if age >= interval { pollTick() }
+        }
+
+        var result = ["state": "blocked"]
+        if let country = status.confirmed?.country, !country.isEmpty {
+            result["country"] = country
+        } else if let country = status.sharedCountry {
+            result["country"] = country
+        }
+        if case .paused = guardian.state {
+            result["state"] = "paused"
+            return result
+        }
+        guard !sleeping, let evidence = browserEvidence, evidence.generation == netGen,
+              now - evidence.checked <= interval + 7, let o = lastSample?.observation else { return result }
+        if routesActive && freshRoutesPending && !o.trustedNetwork { return result }
+        if evaluate(o, allow: config.allow, minAgree: config.minAgree, dnsCheck: config.dnsCheck) == .ok {
+            result["state"] = "allowed"
+        }
+        return result
     }
 
     // MARK: Status

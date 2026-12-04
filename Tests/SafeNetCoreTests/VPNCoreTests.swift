@@ -200,8 +200,14 @@ func registerVPNCoreTests() {
         o.vpnDown = true
         expectEqual(evaluate(o, allow: allow, minAgree: 2, dnsCheck: .warn), .freeze(.vpnDown))
         o.trustedNetwork = true
-        expectEqual(evaluate(o, allow: allow, minAgree: 2, dnsCheck: .warn), .ok, "trusted network: VPN not required")
+        expectEqual(evaluate(o, allow: allow, minAgree: 2, dnsCheck: .warn), .freeze(.vpnDown),
+                    "explicitly enabled built-in VPN stays required on a trusted network")
         o.online = false
         expectEqual(evaluate(o, allow: allow, minAgree: 2, dnsCheck: .warn), .offline)
+        o.online = true
+        o.vpnDown = false
+        o.ips = []
+        expectEqual(evaluate(o, allow: allow, minAgree: 2, dnsCheck: .warn), .ok,
+                    "trusted network can operate without an explicitly enabled VPN")
     }
 }

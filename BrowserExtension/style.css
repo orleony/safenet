@@ -1,0 +1,76 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8f5;
+  --text: #202821;
+  --muted: #4d5b50;
+  --line: #cdd7cf;
+  --field: #fff;
+  --accent: #18563f;
+  --accent-text: #fff;
+  --notice: #774112;
+  font: 14px/1.45 system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171d19;
+    --text: #e8eee8;
+    --muted: #b7c5ba;
+    --line: #46564b;
+    --field: #202a23;
+    --accent: #a7e4c4;
+    --accent-text: #10281d;
+    --notice: #ffd1a1;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); }
+.popup { width: min(390px, 100vw); padding: 18px 20px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+h1, h2, p, dl { margin: 0; }
+h1 { font-size: 24px; letter-spacing: -.025em; }
+h2 { font-size: 15px; }
+section { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 12px; }
+section > * + *, fieldset > * + * { margin-top: 7px; }
+.status { color: var(--accent); font-weight: 650; text-align: right; }
+.muted, dt { color: var(--muted); }
+.notice { color: var(--notice); }
+fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+label, textarea { display: block; }
+.check { display: flex; align-items: start; gap: 8px; }
+input[type=checkbox] { margin: 3px 0 0; accent-color: var(--accent); }
+textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 3em;
+  max-height: 130px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--field);
+  color: inherit;
+  font: 13px/1.35 ui-monospace, monospace;
+}
+button {
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+button.secondary { background: transparent; color: var(--accent); border-color: var(--line); }
+button:disabled, fieldset:disabled { opacity: .65; cursor: default; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+dl > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; }
+dd { margin: 0; overflow-wrap: anywhere; }
+#rtc-result { overflow-wrap: anywhere; }
+#rtc-result ul { margin: 4px 0 0; padding-left: 20px; }
+.pause { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.pause main { width: min(100%, 440px); border-top: 2px solid var(--accent); padding-top: 18px; }
+.pause main > * + * { margin-top: 12px; }
+.pause h1 { font-size: clamp(26px, 6vw, 36px); }
+.brand { color: var(--accent); font-weight: 700; }

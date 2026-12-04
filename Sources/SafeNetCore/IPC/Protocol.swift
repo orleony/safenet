@@ -4,6 +4,7 @@ import Foundation
 /// app over the unix socket. Pure and strict: nothing here touches the system.
 public enum CLICommand: Equatable {
     case status
+    case browserStatus
     /// nil = the current (confirmed) IP; otherwise an IP / CIDR, or an uppercased two-letter country.
     case allow(String?)
     case panel
@@ -102,6 +103,7 @@ public struct IPCRequest: Codable, Equatable {
     public init(_ c: CLICommand) {
         switch c {
         case .status: self.init(cmd: "status")
+        case .browserStatus: self.init(cmd: "browser-status")
         case .allow(let t): self.init(cmd: "allow", arg: t)
         case .panel: self.init(cmd: "panel")
         case .config: self.init(cmd: "config")
@@ -117,6 +119,7 @@ public struct IPCRequest: Codable, Equatable {
         guard v == ipcVersion else { return nil }
         switch cmd {
         case "status": return arg == nil ? .status : nil
+        case "browser-status": return arg == nil ? .browserStatus : nil
         case "panel": return arg == nil ? .panel : nil
         case "config": return arg == nil ? .config : nil
         case "version": return arg == nil ? .version : nil

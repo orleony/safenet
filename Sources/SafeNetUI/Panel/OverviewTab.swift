@@ -6,6 +6,7 @@ struct OverviewTab: View {
     @ObservedObject var model: AppState
     @Binding var tab: PanelTab
     @EnvironmentObject var theme: Theme
+    @AppStorage("protectionSetupComplete") private var setupComplete = false
 
     var body: some View {
         let p = theme.palette
@@ -39,7 +40,11 @@ struct OverviewTab: View {
             if let w = model.proxyWarning {
                 Card { Note(w, symbol: "exclamationmark.triangle", color: p.danger) }
             }
-            if model.needsAllowSetup { firstRun }
+            if !setupComplete && model.canDeepCheck {
+                SetupGuide(model: model, tab: $tab, complete: $setupComplete)
+            } else if model.needsAllowSetup {
+                firstRun
+            }
             if case .frozen(let since, let r, let d) = model.state { PanelFrozenCard(model: model, since: since, reason: r, deadline: d) }
             if case .closed(let at) = model.state {
                 Card {

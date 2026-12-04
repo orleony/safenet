@@ -43,6 +43,10 @@ struct CheckTab: View {
             } else if !running {
                 Note("Проверка ещё не запускалась.")
             }
+            if model.canDeepCheck, model.testMode == nil, preset == nil,
+               ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] != "1" {
+                ExternalDiagnosticsView()
+            }
         }
     }
 

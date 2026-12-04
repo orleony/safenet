@@ -115,6 +115,9 @@ done
 if plutil -p "$PL" | grep -q 'UsageDescription'; then fail "no usage-description keys"; else pass "no usage-description keys"; fi
 check "AppIcon.icns present" test -s "$APP/Contents/Resources/AppIcon.icns"
 check "CLI wrapper executable" test -x "$CLI"
+check "browser native host executable" test -x "$APP/Contents/Resources/safenet-browser-host"
+check "browser extension manifest present" test -s "$APP/Contents/Resources/BrowserExtension/manifest.json"
+check "browser extension service worker present" test -s "$APP/Contents/Resources/BrowserExtension/worker.mjs"
 # macOS and file providers can attach provenance metadata to a valid signed bundle.
 if xattr -r "$APP" 2>/dev/null | grep -Eq '(^|: )com\.apple\.quarantine$'; then
     fail "no quarantine attribute in bundle"
@@ -212,13 +215,18 @@ wait_for 5 test -S "$SOCK" && pass "socket created" || fail "socket created"
 MODE="$(stat -f '%Lp' "$SOCK" 2>/dev/null)"; [ "$MODE" = 600 ] && pass "socket mode 0600" || fail "socket mode '$MODE'"
 
 # 2. CLI over the socket.
+confirmed_test_ip() { to 2 "$CLI" status 2>/dev/null | grep -qF "IP: 1.2.3.4 (RU)"; }
+# The socket and precautionary freeze can be ready before the fresh IP check.
+wait_for 12 confirmed_test_ip && pass "fresh test IP confirmed" || fail "fresh test IP confirmed"
 OUT="$(to 10 "$CLI" status 2>&1)"; RC=$?
 echo "$OUT" | sed 's/^/       | /'
 [ $RC = 0 ] && pass "safenet status exit 0" || fail "safenet status exit $RC"
 for s in "Приложения заморожены" "ТЕСТОВЫЙ РЕЖИМ" "IP: 1.2.3.4 (RU)" "snsleeper: заморожено"; do
     echo "$OUT" | grep -qF "$s" && pass "status contains '$s'" || fail "status contains '$s'"
 done
-OUT="$(to 10 "$CLI" version 2>&1)"; [ "$OUT" = "SafeNet $WANT_VER" ] && pass "safenet version: $OUT" || fail "safenet version: '$OUT'"
+WANT_CLI_VERSION="SafeNet $WANT_VER"
+if [ "$(key SafeNetChannel)" = dev ]; then WANT_CLI_VERSION="$WANT_CLI_VERSION (dev)"; fi
+OUT="$(to 10 "$CLI" version 2>&1)"; [ "$OUT" = "$WANT_CLI_VERSION" ] && pass "safenet version: $OUT" || fail "safenet version: '$OUT'"
 OUT="$(to 10 "$CLI" config 2>&1)"; [ "$OUT" = "$CFG/config.yaml" ] && pass "safenet config = temp config" || fail "safenet config: '$OUT'"
 OUT="$(to 10 "$CLI" panel 2>&1)"; RC=$?
 [ $RC = 0 ] && [ "$OUT" = "Окно SafeNet открыто" ] && pass "safenet panel: $OUT (a visible panel window exists)" || fail "safenet panel: rc $RC '$OUT'"

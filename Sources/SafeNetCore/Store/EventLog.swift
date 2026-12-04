@@ -164,6 +164,11 @@ public final class EventLog {
         try? out.write(to: url, options: .atomic)
     }
 
+    public func weeklyProtection(now: Date = Date()) -> WeeklyProtection {
+        lock.lock(); defer { lock.unlock() }
+        return WeeklyProtection(events: decodeAll(readLines()), now: now)
+    }
+
     /// Newest first. `kinds == nil` means all kinds.
     public func recent(limit: Int, kinds: Set<EventKind>? = nil) -> [Event] {
         guard limit > 0 else { return [] }

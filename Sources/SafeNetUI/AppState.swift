@@ -174,6 +174,16 @@ public final class AppState: ObservableObject {
     public func allowCurrent() { system?.perform { $0.guardian.allowCurrentIP() } }
     /// First-run: allow the country of the confirmed IP.
     public func allowCurrentCountry() { system?.perform { $0.allowCurrentCountry() } }
+    func confirmSetupAddress(_ offered: IPAnswer, country: Bool) {
+        system?.perform { [weak self] engine in
+            guard engine.status.confirmed == offered else {
+                DispatchQueue.main.async { self?.receiveNotice("IP изменился. Проверьте адрес VPN ещё раз.") }
+                return
+            }
+            if country { engine.allowCurrentCountry() } else { engine.guardian.allowCurrentIP() }
+        }
+    }
+
     public func extend(by seconds: TimeInterval = 60) { system?.perform { $0.guardian.extend(by: seconds) } }
     public func closeNow() { system?.perform { $0.guardian.closeNow() } }
     public func checkNow() { system?.perform { $0.checkNow() } }

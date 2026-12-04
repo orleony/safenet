@@ -16,8 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.model?.start()
+        if let m = AppDelegate.model { StatusMenu.shared = StatusMenu(model: m) }
         // A menu-bar agent is never active, so a click on the desktop / another app does not make
-        // the MenuBarExtra window resign key. Close it on any click outside SafeNet ourselves.
+        // the menu window resign key. Close it on any click outside SafeNet ourselves.
         outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { _ in
             PanelOpener.dismissMenu()
         }
@@ -39,7 +40,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The SwiftUI app: `MenuBarExtra` (window style) + the panel window (`PanelView`). Closing the
+/// The SwiftUI app: the panel window (`PanelView`); the menu-bar item and its window are
+/// `StatusMenu` (AppKit, so SafeNet can place the window itself). Closing the
 /// panel never quits the app (`applicationShouldTerminateAfterLastWindowClosed` is false).
 public struct SafeNetMenuApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -56,15 +58,6 @@ public struct SafeNetMenuApp: App {
     }
 
     public var body: some Scene {
-        MenuBarExtra {
-            MenuBarView(model: model)
-                .environmentObject(theme)
-                .preferredColorScheme(theme.forcedScheme)
-        } label: {
-            MenuBarLabel(model: model)
-        }
-        .menuBarExtraStyle(.window)
-
         Window("SafeNet", id: "panel") {
             PanelView(model: model)
                 .environmentObject(theme)
@@ -88,10 +81,10 @@ struct MenuBarLabel: View {
             if case .ok = model.state {
                 Text(t)
             } else {
-                HStack(spacing: 3) { Image(systemName: symbol); Text(t) }
+                HStack(spacing: 3) { Icon(symbol); Text(t) }
             }
         } else {
-            Image(systemName: symbol)
+            Icon(symbol)
         }
     }
 }

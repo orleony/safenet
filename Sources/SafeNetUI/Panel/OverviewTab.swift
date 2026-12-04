@@ -3,19 +3,24 @@ import SafeNetCore
 
 /// "Обзор": the menu window's state, larger, plus every check's state line.
 struct OverviewTab: View {
+    private var isFrozen: Bool { if case .frozen = model.state { return true }; return false }
+
     @ObservedObject var model: AppState
     @Binding var tab: PanelTab
     @EnvironmentObject var theme: Theme
     @AppStorage("protectionSetupComplete") private var setupComplete = false
+    @State private var checking = false
 
     var body: some View {
         let p = theme.palette
         VStack(alignment: .leading, spacing: theme.spacing + 2) {
             VStack(alignment: .leading, spacing: theme.spacing) {
                 HStack(spacing: theme.smallGap + 2) {
-                    StatusDot(color: stateColor(model.state, p))
-                    Text(Format.stateTitle(model.state, hasApps: model.hasProtectedApps))
+                    StatusDot(color: stateColor(model.state, p), pulsing: isFrozen)
+                    let title = Format.stateTitle(model.state, hasApps: model.hasProtectedApps)
+                    Text(title)
                         .font(theme.display(15)).foregroundColor(p.text.swiftUIColor)
+                        .id(title).transition(.opacity)
                     if model.testMode != nil { Badge(text: "Тестовый режим", color: p.frozen) }
                     Spacer()
                 }
@@ -74,6 +79,7 @@ struct OverviewTab: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(a.ip).font(theme.display(38)).foregroundColor(p.text.swiftUIColor)
                         .lineLimit(1).minimumScaleFactor(0.6).textSelection(.enabled)
+                        .numericTransition().motion(Motion.spring, value: a.ip)
                     NetworkFacts(model: model)
                 }
             } else if let country = model.status.sharedCountry {
@@ -116,8 +122,18 @@ struct OverviewTab: View {
                 Button("Пауза на \(Int(model.defaultPause / 60)) мин") { model.pause() }
                     .buttonStyle(SNButtonStyle(kind: .secondary, theme: theme)).fixedSize()
                     .disabled(!model.hasProtectedApps)
-                Button("Проверить сейчас") { model.checkNow() }
-                    .buttonStyle(SNButtonStyle(kind: .secondary, theme: theme)).fixedSize()
+                Button {
+                    checking = true
+                    model.checkNow()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 8) { checking = false }
+                } label: {
+                    HStack(spacing: 6) {
+                        Icon("arrow.clockwise", size: 12, weight: 2).spinning(checking)
+                        Text(checking ? "Проверяю…" : "Проверить сейчас")
+                    }
+                }
+                .buttonStyle(SNButtonStyle(kind: .secondary, theme: theme)).fixedSize()
+                .onChange(of: model.status.lastCheck) { _ in checking = false }
             }
             Spacer()
         }

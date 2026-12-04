@@ -6,14 +6,12 @@ import SafeNetCore
 public struct MenuBarView: View {
     @ObservedObject var model: AppState
     @EnvironmentObject var theme: Theme
-    @Environment(\.openWindow) private var openWindow
 
     public init(model: AppState) { self.model = model }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: theme.spacing + 2) {
             header
-                .onAppear { PanelOpener.register(openWindow) }
             ipBlock
             VPNMenuRow(model: model, vpn: model.vpn, openPanel: { model.requestedTab = .vpn; openPanel() })
             notices
@@ -21,7 +19,8 @@ public struct MenuBarView: View {
         }
         .padding(theme.padding + 4)
         .frame(width: 300)
-        .background(MenuWindowAnchor().frame(width: 0, height: 0))
+        // State changes: the title cross-fades, cards slide in and out.
+        .motion(Motion.spring, value: model.state)
         .background(
             ZStack {
                 GlassBackground(material: .popover)
@@ -65,7 +64,10 @@ public struct MenuBarView: View {
                 }
             }
             if model.needsAllowSetup { FirstRunCard(model: model, openPanel: openPanel) }
-            if case .frozen(_, let r, let d) = model.state { FrozenCard(model: model, reason: r, deadline: d) }
+            if case .frozen(_, let r, let d) = model.state {
+                FrozenCard(model: model, reason: r, deadline: d)
+                    .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+            }
             if case .closed(let at) = model.state {
                 Text("Закрыты в \(at.formatted(date: .omitted, time: .shortened)); вернутся под защиту после успешной проверки")
                     .font(theme.font(11)).foregroundColor(p.danger.swiftUIColor)
@@ -78,19 +80,27 @@ public struct MenuBarView: View {
         let p = theme.palette
         return HStack(spacing: theme.spacing - 2) {
             AppMark(size: 26, state: stateColor(model.state, p), ring: p.background.swiftUIColor)
+                .overlay(alignment: .bottomTrailing) {
+                    if case .frozen = model.state {
+                        PulseRing(color: stateColor(model.state, p).swiftUIColor, size: 9.4).offset(x: 2.6, y: 2.6)
+                    }
+                }
             if case .paused(let until?) = model.state {
                 TimelineView(.periodic(from: Date(), by: 1)) { ctx in
                     Text("Пауза, ещё \(Format.countdown(until.timeIntervalSince(ctx.date)))")
                         .font(theme.display(13)).foregroundColor(p.text.swiftUIColor)
                 }
             } else {
-                Text(Format.stateTitle(model.state, hasApps: model.hasProtectedApps))
+                let title = Format.stateTitle(model.state, hasApps: model.hasProtectedApps)
+                Text(title)
                     .font(theme.display(13)).foregroundColor(p.text.swiftUIColor)
+                    .id(title)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
             }
             if model.testMode != nil { Badge(text: "Тест", color: p.frozen) }
             Spacer(minLength: 4)
             Button(action: model.quit) {
-                Image(systemName: "power").font(.system(size: 11, weight: .semibold))
+                Icon("power", size: 15, weight: 1.9)
                     .frame(width: 24, height: 24)
                     .background(Circle().fill(p.text.swiftUIColor.opacity(Metrics.neutralFill)))
             }
@@ -109,6 +119,8 @@ public struct MenuBarView: View {
                     .font(theme.display(30))
                     .foregroundColor(p.text.swiftUIColor)
                     .lineLimit(1).minimumScaleFactor(0.55).textSelection(.enabled)
+                    .numericTransition()
+                    .motion(Motion.spring, value: a.ip)
             } else if let country = model.status.sharedCountry {
                 Text("\(Format.flag(country)) \(Format.countryName(country)), несколько IP")
                     .font(theme.display(17)).foregroundColor(p.text.swiftUIColor)
@@ -164,7 +176,7 @@ public struct MenuBarView: View {
         return w
     }
 
-    private func openPanel() { PanelOpener.open(openWindow) }
+    private func openPanel() { PanelOpener.openFromCLI { _ in } }
 }
 
 /// Country, tunnel and IPv6 under the IP: three small facts, each with its own symbol.
@@ -177,22 +189,22 @@ struct NetworkFacts: View {
         HStack(spacing: theme.spacing) {
             if let a = model.lastIP {
                 if a.country.isEmpty {
-                    fact(Image(systemName: "questionmark.circle"), "Страна неизвестна", p.muted)
+                    fact(Icon("questionmark.circle", size: 12), "Страна неизвестна", p.muted)
                 } else {
                     fact(Text(Format.flag(a.country)), Format.countryName(a.country), p.muted)
                 }
             }
             if !model.status.splitIPs.isEmpty {
-                fact(Image(systemName: "arrow.triangle.branch"), "Раздельно", p.muted)
+                fact(Icon("arrow.triangle.branch", size: 12), "Раздельно", p.muted)
                     .help("Часть трафика идёт мимо VPN (так настроен VPN): некоторые сервисы видят \(model.status.splitIPs.joined(separator: ", ")). Пропускать ли ИИ-сервисы, решает проверка маршрута до них.")
             }
             if let s = model.snapshot {
-                fact(Image(systemName: s.hasTunnel ? "lock.fill" : "lock.open"), s.hasTunnel ? "VPN" : "Без VPN",
+                fact(Icon(s.hasTunnel ? "lock.fill" : "lock.open", size: 12), s.hasTunnel ? "VPN" : "Без VPN",
                      s.hasTunnel ? p.muted : p.frozen)
             }
             if model.config.checkIPv6 {
                 let leak = model.status.observation?.ipv6Leak == true
-                fact(Image(systemName: leak ? "exclamationmark.triangle.fill" : "checkmark"), leak ? "Утечка IPv6" : "IPv6",
+                fact(Icon(leak ? "exclamationmark.triangle.fill" : "checkmark", size: 12), leak ? "Утечка IPv6" : "IPv6",
                      leak ? p.danger : p.muted)
             }
         }
@@ -212,8 +224,12 @@ struct NetworkFacts: View {
 /// State dot with a soft glow of the same colour.
 struct StatusDot: View {
     let color: RGB
+    /// A ring keeps growing out of the dot (frozen, connecting).
+    var pulsing = false
     var body: some View {
         Circle().fill(color.swiftUIColor).frame(width: 8, height: 8)
+            .overlay { if pulsing { PulseRing(color: color.swiftUIColor, size: 8) } }
+            .motion(Motion.ease, value: color)
             .background(Circle().fill(RadialGradient(colors: [color.swiftUIColor.opacity(0.45), color.swiftUIColor.opacity(0)],
                                                      center: .center, startRadius: 3, endRadius: 9))
                 .frame(width: 18, height: 18))
@@ -226,6 +242,16 @@ struct StatusDot: View {
 struct StateHalo: View {
     let color: RGB
     var body: some View {
+        // A new state colour cross-fades in over ~0.7 s instead of switching.
+        ZStack {
+            wash.id("\(color.r)-\(color.g)-\(color.b)").transition(.opacity)
+        }
+        .motion(Motion.slow, value: color)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var wash: some View {
         EllipticalGradient(stops: [.init(color: color.swiftUIColor.opacity(0.24), location: 0),
                                    .init(color: color.swiftUIColor.opacity(0.10), location: 0.45),
                                    .init(color: color.swiftUIColor.opacity(0), location: 1)],
@@ -249,7 +275,7 @@ struct VPNMenuRow: View {
         if vpn.settings.selectedProfile != nil {
             let on = vpn.settings.enabled
             HStack(spacing: theme.spacing - 4) {
-                Image(systemName: "lock.shield").font(.system(size: 12, weight: .semibold))
+                Icon("lock.shield", size: 15)
                     .foregroundColor((on ? (vpn.isRunning ? p.ok : p.frozen) : p.muted).swiftUIColor)
                 Button(action: openPanel) {
                     VStack(alignment: .leading, spacing: 1) {

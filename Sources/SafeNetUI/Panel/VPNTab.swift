@@ -24,7 +24,7 @@ struct VPNTab: View {
                           subtitle: "Свой VPN: вставьте ссылку подписки от провайдера или ссылку на сервер (vless, vmess, trojan, ss, hysteria2, tuic). Пока VPN включён и туннель не поднят, защищаемые приложения заморожены.")
             Card {
                 HStack(spacing: theme.spacing - 2) {
-                    StatusDot(color: statusColor(p))
+                    StatusDot(color: statusColor(p), pulsing: vpn.busy != nil)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(statusTitle).font(theme.display(16)).foregroundColor(p.text.swiftUIColor)
                         if let s = statusDetail {
@@ -80,7 +80,7 @@ struct VPNTab: View {
                         Text(rule.title ?? rule.values.joined(separator: ", ")).font(theme.font(12))
                             .foregroundColor(p.text.swiftUIColor).lineLimit(2).textSelection(.enabled)
                         Spacer()
-                        Button { vpn.removeRule(rule.id) } label: { Image(systemName: "minus.circle") }
+                        Button { vpn.removeRule(rule.id) } label: { Icon("minus.circle") }
                             .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
                             .help("Удалить правило").accessibilityLabel("Удалить правило")
                     }
@@ -182,7 +182,7 @@ struct VPNTab: View {
     @ViewBuilder private func sourceHeader(_ src: VPNSource) -> some View {
         let p = theme.palette
             HStack(spacing: theme.spacing - 4) {
-                Image(systemName: src.kind == .subscription ? "arrow.triangle.2.circlepath" : "link")
+                Icon(src.kind == .subscription ? "arrow.triangle.2.circlepath" : "link")
                     .font(.system(size: 11, weight: .semibold)).foregroundColor(p.muted.swiftUIColor)
                 Text(src.displayTitle).font(theme.font(12, weight: .semibold)).foregroundColor(p.text.swiftUIColor).lineLimit(1)
                 if let info = src.info { Text(infoLine(info)).font(theme.font(10)).foregroundColor(p.muted.swiftUIColor).lineLimit(1) }
@@ -192,7 +192,7 @@ struct VPNTab: View {
                         .buttonStyle(.plain).font(theme.font(11)).foregroundColor(p.accent.swiftUIColor)
                         .disabled(vpn.busy != nil)
                 }
-                Button { vpn.remove(src.id) } label: { Image(systemName: "minus.circle") }
+                Button { vpn.remove(src.id) } label: { Icon("minus.circle") }
                     .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
                     .help("Удалить").accessibilityLabel("Удалить \(src.displayTitle)")
             }
@@ -204,7 +204,7 @@ struct VPNTab: View {
         HStack(spacing: theme.spacing - 4) {
                 Button { vpn.select(prof.id) } label: {
                     HStack(spacing: theme.spacing - 4) {
-                        Image(systemName: on ? "largecircle.fill.circle" : "circle")
+                        Icon(on ? "largecircle.fill.circle" : "circle")
                             .foregroundColor((on ? p.accent : p.muted).swiftUIColor)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(prof.name).font(theme.font(12, weight: on ? .semibold : .regular)).foregroundColor(p.text.swiftUIColor).lineLimit(1)
@@ -217,7 +217,7 @@ struct VPNTab: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(on ? .isSelected : [])
                 if src.kind == .link {
-                    Button { vpn.remove(src.id) } label: { Image(systemName: "minus.circle") }
+                    Button { vpn.remove(src.id) } label: { Icon("minus.circle") }
                         .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
                         .help("Удалить").accessibilityLabel("Удалить \(prof.name)")
                 }

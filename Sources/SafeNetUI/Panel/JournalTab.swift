@@ -60,7 +60,7 @@ struct JournalTab: View {
                 ForEach(Array(events.enumerated()), id: \.element.id) { i, e in
                     if i > 0 { Rectangle().fill(p.hairline.swiftUIColor).frame(height: Metrics.hairlineWidth) }
                     HStack(alignment: .firstTextBaseline, spacing: theme.spacing - 4) {
-                        Image(systemName: EventText.symbol(e.kind)).foregroundColor(color(e.kind).swiftUIColor)
+                        Icon(EventText.symbol(e.kind)).foregroundColor(color(e.kind).swiftUIColor)
                             .frame(width: 16).accessibilityHidden(true)
                         Text(EventText.describe(e)).font(theme.font(12)).foregroundColor(p.text.swiftUIColor)
                             .fixedSize(horizontal: false, vertical: true)
@@ -109,8 +109,9 @@ struct JournalTab: View {
     private func counter(_ value: String, _ title: String, _ symbol: String, _ c: RGB) -> some View {
         Card {
             HStack(spacing: theme.smallGap) {
-                Image(systemName: symbol).foregroundColor(c.swiftUIColor).accessibilityHidden(true)
+                Icon(symbol, size: 16).foregroundColor(c.swiftUIColor)
                 Text(value).font(theme.display(26)).foregroundColor(theme.palette.text.swiftUIColor)
+                    .numericTransition().motion(Motion.spring, value: value)
             }
             Text(title).font(theme.font(11)).foregroundColor(theme.palette.muted.swiftUIColor).lineLimit(2)
         }

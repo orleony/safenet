@@ -64,7 +64,7 @@ struct NetworksTab: View {
                             Button("Переименовать") { renaming = n.rowKey }
                                 .buttonStyle(.plain).font(theme.font(11)).foregroundColor(p.accent.swiftUIColor)
                                 .accessibilityLabel("Переименовать \(n.name)")
-                            Button { model.update { c in c.trustedNetworks.removeAll { $0 == n } } } label: { Image(systemName: "minus.circle") }
+                            Button { model.update { c in c.trustedNetworks.removeAll { $0 == n } } } label: { Icon("minus.circle") }
                                 .buttonStyle(.plain).foregroundColor(p.muted.swiftUIColor)
                                 .accessibilityLabel("Удалить сеть \(n.name)").help("Удалить сеть")
                         }

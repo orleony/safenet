@@ -36,6 +36,12 @@ cp Resources/Info.plist "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 cp .build/icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 cp Resources/safenet "$APP/Contents/Resources/safenet"
+cp Resources/safenet-browser-host "$APP/Contents/Resources/safenet-browser-host"
+chmod 755 "$APP/Contents/Resources/safenet-browser-host"
+mkdir -p "$APP/Contents/Resources/BrowserExtension"
+find BrowserExtension -maxdepth 1 -type f \( -name '*.json' -o -name '*.mjs' -o -name '*.js' -o -name '*.html' -o -name '*.css' \) \
+  -exec cp {} "$APP/Contents/Resources/BrowserExtension/" \;
+test -f "$APP/Contents/Resources/BrowserExtension/manifest.json"
 chmod 755 "$APP/Contents/MacOS/SafeNetApp" "$APP/Contents/Resources/safenet"
 # Version: the VERSION file (x.y.z) -> CFBundleShortVersionString, and x*10000+y*100+z -> CFBundleVersion.
 VERSION="$(tr -d '[:space:]' < VERSION)"

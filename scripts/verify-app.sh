@@ -115,6 +115,9 @@ done
 if plutil -p "$PL" | grep -q 'UsageDescription'; then fail "no usage-description keys"; else pass "no usage-description keys"; fi
 check "AppIcon.icns present" test -s "$APP/Contents/Resources/AppIcon.icns"
 check "CLI wrapper executable" test -x "$CLI"
+check "browser native host executable" test -x "$APP/Contents/Resources/safenet-browser-host"
+check "browser extension manifest present" test -s "$APP/Contents/Resources/BrowserExtension/manifest.json"
+check "browser extension service worker present" test -s "$APP/Contents/Resources/BrowserExtension/worker.mjs"
 # macOS and file providers can attach provenance metadata to a valid signed bundle.
 if xattr -r "$APP" 2>/dev/null | grep -Eq '(^|: )com\.apple\.quarantine$'; then
     fail "no quarantine attribute in bundle"

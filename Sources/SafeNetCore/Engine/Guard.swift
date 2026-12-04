@@ -231,17 +231,22 @@ public final class Guard {
     /// pending a fresh check. With the last observation offline the freeze is precautionary: no
     /// countdown (nothing closes offline), and with `block_when_offline` off an offline check
     /// result releases it again. Ignored (only logged) while paused.
-    public func networkChanged() {
+    public func networkChanged(vpnDown: Bool = false) {
         perform {
             record(.networkChanged, nil, "networkChanged")
             requestCheck()
-            guard activePause == nil else { return }
             let off = lastObservation.map { !$0.online } ?? false
+            lastObservation = nil
+            lastConfirmedIP = nil
+            guard activePause == nil else { return }
             for id in ids() {
                 let p = apps[id]?.phase ?? .ok
+                if vpnDown && p == .frozen { apps[id]?.reason = .vpnDown }
                 guard p == .ok || p == .released else { continue }
                 var a = AppStatus()
-                if off {
+                if vpnDown {
+                    startFreeze(&a, .vpnDown, deadline: clock.uptime + grace(id))
+                } else if off {
                     startFreeze(&a, .offline, deadline: nil)
                     a.precautionary = true
                 } else if emptyAllow(id) {
@@ -380,7 +385,7 @@ public final class Guard {
             guard !ms.isEmpty else { continue }
             let got = freezer.freezeNewlyStarted(matching: ms)
             if !got.isEmpty { attribute(got, defaultApp: id) }
-            let stopped = freezer.frozenPIDs
+            let stopped = freezer.confirmedFrozenPIDs
             let live = freezer.matchingProcesses(ms)
             let loose = live.filter { p in
                 !stopped.contains(p.pid) && closing[p.pid].map { !Freezer.same(p.startTime, $0) } ?? true

@@ -36,7 +36,7 @@ private final class ERig {
     let table = ETable([eproc(100, "Telegram")])
     let sig = ESignaler()
     let store: ConfigStore
-    let freezer: Freezer
+    var freezer: Freezer
     var answers: [IPAnswer] = [a("5.6.7.8", "RU"), a("5.6.7.8", "RU")]
     var routeResults: [RouteResult] = []
     var routeCalls = 0
@@ -116,6 +116,64 @@ private func tiered(apps: [String] = ["telegram"]) -> Config {
 }
 
 func registerEngineTests() {
+    test("testRecoveryAdoptsJournalUntilFreshPassingCheck") {
+        let r = ERig(config: tiered())
+        r.freezer.freeze(r.table.procs)
+        r.freezer = Freezer(table: r.table, signaler: r.sig, journal: r.dir.appendingPathComponent("frozen.json"),
+                            selfPID: 7, myUID: me)
+        r.rebuild()
+        r.holdFetch = true
+        r.answers = [a("9.9.9.9", "NL"), a("9.9.9.9", "NL")]
+        r.engine.start(watchConfig: false)
+        r.clock.advance(by: 1)
+        expectEqual(r.sig.pids(SIGCONT), [])
+        r.release()
+        expectEqual(r.freezer.frozenPIDs, [100])
+        expectEqual(r.sig.pids(SIGCONT), [])
+        r.holdFetch = false
+        r.answers = [a("5.6.7.8", "RU"), a("5.6.7.8", "RU")]
+        r.engine.checkNow()
+        expectEqual(r.sig.pids(SIGCONT), [100])
+    }
+
+    test("testRecoveryVPNTransitionsRejectStaleAllowAndInFlightPass") {
+        let r = ERig(config: tiered())
+        r.engine.start(watchConfig: false)
+        r.sig.sent = []
+        r.holdFetch = true
+        r.engine.checkNow()
+        r.engine.setVPN(required: true, up: false)
+        r.engine.setVPN(required: false, up: false)
+        r.engine.setVPN(required: true, up: true)
+        expectEqual(r.engine.status.confirmed, nil)
+        expect(!r.engine.allowCurrentCountry())
+        r.engine.guardian.allowCurrentIP()
+        expectEqual(r.engine.config.allow.ips, [])
+        r.engine.updateConfig { $0.grace = 50 }
+        r.release()  // original pass predates all three transitions
+        expectEqual(r.sig.pids(SIGCONT), [])
+        expectEqual(r.engine.guardian.frozenApps, ["telegram"])
+        r.holdFetch = false
+        r.release()
+        expectEqual(r.sig.pids(SIGCONT), [100])
+    }
+
+    test("testRecoveryVPNLostPollAndRestartBetweenPolls") {
+        var settings = VPNSettings()
+        settings.enabled = true
+        let vpn = VPNController(preview: settings, helper: .unknown)
+        var up: [Bool] = []
+        vpn.onTunnel = { enabled, running in expect(enabled); up.append(running) }
+        var status = VPNHelperStatus(state: .running, since: Date(timeIntervalSince1970: 100))
+        vpn.receiveStatus(.success(status))
+        vpn.receiveStatus(.failure(.timeout))
+        vpn.receiveStatus(.failure(.notInstalled))
+        vpn.receiveStatus(.success(status))
+        status.since = Date(timeIntervalSince1970: 102)
+        vpn.receiveStatus(.success(status))
+        expectEqual(up, [true, false, true, false, true])
+    }
+
     test("testBuiltInVPNDownFreezesAndUpResumes") {
         let r = ERig(config: tiered())
         r.engine.start(watchConfig: false)

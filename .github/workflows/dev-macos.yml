@@ -1,0 +1,38 @@
+name: Build SafeNet dev for macOS
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-dev-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/dev'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify code and extension
+        run: |
+          scripts/test.sh
+          node --test BrowserExtension/tests/*.test.mjs
+      - name: Build and verify universal dev app
+        run: |
+          scripts/build-app.sh --dev
+          scripts/verify-app.sh
+          /usr/libexec/PlistBuddy -c 'Print :SafeNetChannel' dist/SafeNet.app/Contents/Info.plist | grep -x dev
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SafeNet-macOS-dev
+          path: |
+            dist/SafeNet.zip
+            dist/SafeNet.zip.sha256
+          if-no-files-found: error

@@ -8,6 +8,7 @@ struct JournalTab: View {
     @State private var filter: Set<EventKind>?
     @State private var events: [Event] = []
     @State private var stats = Stats()
+    @State private var week = WeeklyProtection()
     @State private var confirmClear = false
     /// Stamp of the files last loaded; status changes reload only when it differs.
     @State private var loadedStamp: String?
@@ -32,6 +33,21 @@ struct JournalTab: View {
                 counter("\(stats.resumedInTime)", "VPN вернулся вовремя", "checkmark.circle", p.ok)
                 counter("\(stats.freezes)", "Заморозок", "snowflake", p.frozen)
                 counter("\(stats.closed)", "Закрытий", "xmark.circle", p.danger)
+            }
+            Card {
+                CardTitle("Последние 7 дней")
+                Note("Заморозок: \(week.freezes) · Возобновлений: \(week.resumed) · Закрытий: \(week.closed)")
+                if let seconds = week.averageDuration {
+                    Note("Средняя длительность завершённой заморозки: \(Format.countdown(seconds))")
+                }
+                ForEach(week.reasons.keys.sorted { a, b in
+                    week.reasons[a] == week.reasons[b] ? a < b : week.reasons[a, default: 0] > week.reasons[b, default: 0]
+                }, id: \.self) { reason in
+                    if let value = EventText.reason(reason) {
+                        Note("\(Format.reason(value)) · \(week.reasons[reason, default: 0])")
+                    }
+                }
+                Note("По сохранённым событиям. Очистка и ротация журнала уменьшают доступную историю.")
             }
             HStack(spacing: theme.smallGap) {
                 Chip(title: "Все", selected: filter == nil) { filter = nil; reload(force: true) }
@@ -72,9 +88,10 @@ struct JournalTab: View {
         DispatchQueue.global(qos: .userInitiated).async {
             let e = log.recent(limit: JournalTab.limit, kinds: kinds)
             let s = log.stats()
+            let w = log.weeklyProtection()
             DispatchQueue.main.async {
                 guard kinds == filter else { return }       // a newer filter is loading
-                events = e; stats = s
+                events = e; stats = s; week = w
             }
         }
     }

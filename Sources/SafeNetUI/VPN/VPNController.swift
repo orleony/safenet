@@ -30,6 +30,8 @@ public final class VPNController: ObservableObject {
     private let cacheDir: URL
     private let work = DispatchQueue(label: "safenet.vpn.controller")
     private var timer: Timer?
+    private var generation = 0
+    private var polling = false
     private var lastReported: (Bool, Bool)?
     private let bundledSingBox = VPNInstaller.bundledSingBoxVersion()
 
@@ -55,11 +57,14 @@ public final class VPNController: ObservableObject {
 
     public func start() {
         guard store != nil else { return }
+        report()
         poll { [weak self] in
             guard let self = self, self.settings.enabled else { return }
             if !self.isRunning { self.connect(install: false) }
         }
-        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
+        let statusTimer = Timer(timeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
+        RunLoop.main.add(statusTimer, forMode: .common)
+        timer = statusTimer
         refreshAllSubscriptions(silently: true)
         Timer.scheduledTimer(withTimeInterval: 12 * 3600, repeats: true) { [weak self] _ in
             self?.refreshAllSubscriptions(silently: true)
@@ -69,20 +74,36 @@ public final class VPNController: ObservableObject {
     // MARK: Helper state
 
     func poll(then: (() -> Void)? = nil) {
-        let bundled = bundledSingBox
+        guard !polling else { return }
+        polling = true
+        let gen = generation
         work.async { [weak self] in
-            let r = VPNHelperClient.status()
+            let result = VPNHelperClient.status()
             DispatchQueue.main.async {
                 guard let self = self else { return }
-                switch r {
-                case .success(let s): self.helper = VPNInstaller.isCurrent(s, bundledSingBox: bundled) ? .ready(s) : .outdated(s)
-                case .failure(.notInstalled): self.helper = .notInstalled
-                case .failure: break                          // busy / timeout: keep the last state
-                }
-                self.report()
+                self.polling = false
+                guard gen == self.generation else { self.poll(); return }
+                self.receiveStatus(result)
                 then?()
             }
         }
+    }
+
+    func receiveStatus(_ result: Result<VPNHelperStatus, VPNHelperClient.Failure>) {
+        let previous = helperStatus
+        switch result {
+        case .success(let status):
+            // A restart can finish between two polls. Force a new guard check for that tunnel.
+            if settings.enabled, previous?.state == .running, status.state == .running,
+               previous?.since != status.since {
+                helper = .unknown
+                report()
+            }
+            helper = VPNInstaller.isCurrent(status, bundledSingBox: bundledSingBox) ? .ready(status) : .outdated(status)
+        case .failure(.notInstalled): helper = .notInstalled
+        case .failure: helper = .unknown
+        }
+        report()
     }
 
     private func report() {
@@ -259,10 +280,13 @@ public final class VPNController: ObservableObject {
     public func connect(install: Bool = true) {
         guard busy == nil else { return }
         guard let profile = settings.selectedProfile else { message = "Сначала добавьте сервер"; return }
+        generation += 1
+        let gen = generation
         mutate { $0.enabled = true }
-        report()
         let needsInstall: Bool
         switch helper { case .ready: needsInstall = false; default: needsInstall = true }
+        helper = .unknown
+        report()
         if needsInstall && !install {
             message = "VPN включён, но системный помощник не установлен: нажмите «Подключить»."
             return
@@ -275,19 +299,20 @@ public final class VPNController: ObservableObject {
             if needsInstall {
                 if let e = VPNInstaller.install(cacheDir: cache) {
                     DispatchQueue.main.async {
-                        self?.busy = nil
-                        self?.message = e == "отменено" ? "Установка отменена — VPN не подключён." : "Помощник не установлен: \(e)"
-                        self?.poll()
+                        guard let self = self, self.generation == gen else { return }
+                        self.busy = nil
+                        self.message = e == "отменено" ? "Установка отменена — VPN не подключён." : "Помощник не установлен: \(e)"
+                        self.poll()
                     }
                     return
                 }
                 // The daemon needs a moment to open its socket.
                 for _ in 0..<40 { if case .success = VPNHelperClient.status() { break }; usleep(250_000) }
-                DispatchQueue.main.async { self?.busy = "Подключение…" }
+                DispatchQueue.main.async { if self?.generation == gen { self?.busy = "Подключение…" } }
             }
             let r = VPNHelperClient.start(req)
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.generation == gen else { return }
                 self.busy = nil
                 switch r {
                 case .success(let s):
@@ -307,17 +332,27 @@ public final class VPNController: ObservableObject {
     }
 
     public func disconnect() {
+        generation += 1
+        let gen = generation
+        helper = .unknown
         mutate { $0.enabled = false }
         report()
         busy = "Отключение…"
         work.async { [weak self] in
             _ = VPNHelperClient.stop()
-            DispatchQueue.main.async { self?.busy = nil; self?.poll() }
+            DispatchQueue.main.async {
+                guard let self = self, self.generation == gen else { return }
+                self.busy = nil
+                self.poll()
+            }
         }
     }
 
     /// Stops the VPN and removes the helper (password dialog).
     public func removeHelper() {
+        generation += 1
+        let gen = generation
+        helper = .unknown
         mutate { $0.enabled = false }
         report()
         busy = "Удаление помощника…"
@@ -325,9 +360,10 @@ public final class VPNController: ObservableObject {
             _ = VPNHelperClient.stop()
             let e = VPNInstaller.uninstall()
             DispatchQueue.main.async {
-                self?.busy = nil
-                self?.message = e.map { $0 == "отменено" ? "Удаление отменено." : "Не удалось удалить: \($0)" } ?? "Помощник удалён."
-                self?.poll()
+                guard let self = self, self.generation == gen else { return }
+                self.busy = nil
+                self.message = e.map { $0 == "отменено" ? "Удаление отменено." : "Не удалось удалить: \($0)" } ?? "Помощник удалён."
+                self.poll()
             }
         }
     }

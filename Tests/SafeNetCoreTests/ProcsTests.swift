@@ -83,6 +83,77 @@ private func waitUntil(_ timeout: TimeInterval, _ cond: () -> Bool) -> Bool {
 }
 
 func registerProcsTests() {
+    test("testRecoveryWatchdogHandoffEvenWithEmptyJournalAndFallback") {
+        let j = tempJournal(), t = FakeTable([proc(100, "App")]), signals = FakeSignaler()
+        defer { try? FileManager.default.removeItem(at: j.deletingLastPathComponent()) }
+        var attempts = 0
+        func run(success: Bool) {
+            Freezer.watchdog(journal: j, table: t, signaler: signals, selfPID: fakeSelf, myUID: me,
+                             isParentAlive: { false }, wait: {}, handoff: { attempts += 1; return success })
+        }
+        run(success: true)
+        expectEqual(attempts, 1)
+        try FreezeJournal(url: j).save([100: 1000, 900: 500])
+        run(success: true)
+        expectEqual(signals.sent.count, 0)
+        expectEqual(journalPIDs(j), [100, 900])
+        run(success: false)
+        expectEqual(signals.pids(SIGCONT), [100])
+        expectEqual(journalPIDs(j), [])
+        expectEqual(attempts, 3)
+    }
+
+    test("testRecoveryWatchdogGrantsOnlyReadyChild") {
+        let journal = tempJournal(), dir = journal.deletingLastPathComponent()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let lock = InstanceLock(url: InstanceLock.path(forJournal: journal))
+        expect(lock.tryAcquire())
+        let child = dir.appendingPathComponent("fixture")
+        let received = dir.appendingPathComponent("fixture.grant")
+        let script = """
+        #!/bin/sh
+        /usr/bin/printf '\\001'
+        /bin/dd bs=1 count=1 of="$0.grant" 2>/dev/null
+        """
+        try script.write(to: child, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: child.path)
+        expect(Freezer.launchRecovery(executable: child, lock: lock))
+        expect(!lock.isHeld)
+        expect(waitUntil(2) { (try? Data(contentsOf: received)) == Data([1]) })
+        expect(lock.tryAcquire())
+        try "#!/bin/sh\n/bin/sleep 0.3\n/bin/cat >\"$0.late\"\n".write(to: child, atomically: false, encoding: .utf8)
+        expect(!Freezer.launchRecovery(executable: child, lock: lock, readyTimeoutMS: 30))
+        expect(lock.isHeld)
+        let late = dir.appendingPathComponent("fixture.late")
+        expect(waitUntil(2) { (try? Data(contentsOf: late)) == Data() })
+    }
+
+    test("testRecoveryWatchdogCleanExitVersusCrash") {
+        let clean = Pipe()
+        try clean.fileHandleForWriting.write(contentsOf: Data([1]))
+        try clean.fileHandleForWriting.close()
+        expect(!Freezer.unexpectedExit(fd: clean.fileHandleForReading.fileDescriptor))
+        let crash = Pipe()
+        try crash.fileHandleForWriting.close()
+        expect(Freezer.unexpectedExit(fd: crash.fileHandleForReading.fileDescriptor))
+    }
+
+    test("testRecoveryPrunesReusedAndForeignPIDsBeforeAdoption") {
+        let j = tempJournal()
+        defer { try? FileManager.default.removeItem(at: j.deletingLastPathComponent()) }
+        try FreezeJournal(url: j).save([100: 1000, 101: 1000, 102: 1000, 103: 1000])
+        let table = FakeTable([proc(100, "App"), proc(101, "Reused", start: 2000),
+                               proc(102, "Foreign", uid: me + 1)])
+        let signals = FakeSignaler(), freezer = makeFreezer(table, signals, j)
+        freezer.prepareForRecovery()
+        expectEqual(freezer.frozenPIDs, [100])
+        expectEqual(freezer.confirmedFrozenPIDs, [])
+        expectEqual(signals.sent.count, 0)
+        freezer.freeze([proc(100, "App")])
+        expectEqual(freezer.confirmedFrozenPIDs, [100])
+        expectEqual(signals.pids(SIGSTOP), [100])
+    }
+
     // MARK: matching
 
     test("testMatchByName") {

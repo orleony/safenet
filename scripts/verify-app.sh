@@ -148,9 +148,21 @@ cleanup() {
 trap 'cleanup; [ $FAILS = 0 ] || exit 1' EXIT
 trap 'exit 130' INT TERM
 
-# A relocated Apple platform binary can be killed on launch on current macOS.
-if ! cp /bin/sleep "$SLEEPER" || ! codesign --force --sign - "$SLEEPER" >/dev/null 2>&1; then
-    fail "prepare locally signed sleeper"
+# Build a disposable process for this runner. A copy of the signed system
+# /bin/sleep can be killed before execution, even after re-signing.
+if ! xcrun clang -Wall -Wextra -Werror -x c -o "$SLEEPER" - <<'C'
+#include <unistd.h>
+
+int main(void) {
+    for (;;) pause();
+}
+C
+then
+    fail "compile disposable sleeper"
+    exit 1
+fi
+if ! codesign --force --sign - "$SLEEPER" >/dev/null 2>&1; then
+    fail "sign disposable sleeper"
     exit 1
 fi
 

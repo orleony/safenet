@@ -215,6 +215,9 @@ wait_for 5 test -S "$SOCK" && pass "socket created" || fail "socket created"
 MODE="$(stat -f '%Lp' "$SOCK" 2>/dev/null)"; [ "$MODE" = 600 ] && pass "socket mode 0600" || fail "socket mode '$MODE'"
 
 # 2. CLI over the socket.
+confirmed_test_ip() { to 2 "$CLI" status 2>/dev/null | grep -qF "IP: 1.2.3.4 (RU)"; }
+# The socket and precautionary freeze can be ready before the fresh IP check.
+wait_for 12 confirmed_test_ip && pass "fresh test IP confirmed" || fail "fresh test IP confirmed"
 OUT="$(to 10 "$CLI" status 2>&1)"; RC=$?
 echo "$OUT" | sed 's/^/       | /'
 [ $RC = 0 ] && pass "safenet status exit 0" || fail "safenet status exit $RC"

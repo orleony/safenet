@@ -111,10 +111,10 @@ main ──(VERSION=x.y.z, коммит)──► scripts/release.sh publish x.y
 ## Сборка dev на GitHub
 
 Каждый push в `dev` запускает [сборку для macOS](https://github.com/orleony/safenet/actions/workflows/dev-macos.yml).
-После успешной проверки она обновляет [предрелиз SafeNet dev](https://github.com/orleony/safenet/releases/tag/dev-macos).
-[Скачайте SafeNet-dev.zip](https://github.com/orleony/safenet/releases/download/dev-macos/SafeNet-dev.zip)
-из его файлов. Внутри универсальный `SafeNet.app` с отключённым автообновлением.
-Контрольная сумма лежит рядом с архивом, а коммит сборки указан в описании.
+После успешной проверки GitHub обновляет [папку dist](dist) в ветке `dev`.
+В ней лежат универсальный `SafeNet.app` и «ПРОЧТИ-МЕНЯ.txt» той же сборки.
+Версия в инструкции берётся из `VERSION`. У `--dev` отключено автообновление.
+Коммит сборки указан в сообщении обновления папки.
 
 Расширение находится внутри `SafeNet.app`. В панели откройте «Настройки» →
 «Система» → «Защита вкладок». Покажите папку расширения, загрузите её в

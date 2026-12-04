@@ -1,9 +1,10 @@
 #!/bin/bash
 # Build the distributable SafeNet.app (universal x86_64 + arm64, ad-hoc signed) and SafeNet.zip.
-# Usage: scripts/build-app.sh [--dev]
+# Usage: scripts/build-app.sh [--dev [--bundle-only]]
 #   --dev  developer build: no update feed / key in Info.plist (the self-updater is off, so a
-#          test build is never replaced by a release), SafeNetChannel=dev, version x.y.z-dev shown.
-# Output (dist/ is a build artefact, not committed):
+#          test build is never replaced by a release), SafeNetChannel=dev, version x.y.z (dev).
+#   --bundle-only  with --dev, build the bundle and guide without an archive.
+# Output (the dev publishing workflow mirrors selected files to GitHub):
 #   dist/SafeNet.app            the app (Contents/MacOS/SafeNetApp is also the watchdog and the CLI)
 #   dist/safenet                console command (shell wrapper that runs the app's binary in CLI mode)
 #   dist/ПРОЧТИ-МЕНЯ.txt        first-launch notes (Russian + short English)
@@ -69,7 +70,15 @@ lipo -info "$APP/Contents/MacOS/SafeNetApp"
 echo "==> CLI wrapper and notes"
 cp Resources/safenet "$DIST/safenet"
 chmod 755 "$DIST/safenet"
-cp "Resources/$README_NAME" "$DIST/$README_NAME"
+NOTES_VERSION="$VERSION"
+if [ "$DEV" = 1 ]; then NOTES_VERSION="$VERSION (dev)"; fi
+sed "1s/^SafeNet$/SafeNet $NOTES_VERSION/" "Resources/$README_NAME" > "$DIST/$README_NAME"
+test "$(head -n 1 "$DIST/$README_NAME")" = "SafeNet $NOTES_VERSION"
+
+if [ "$DEV" = 1 ] && [ "${2:-}" = "--bundle-only" ]; then
+  echo "Done: $APP, $DIST/$README_NAME"
+  exit 0
+fi
 
 echo "==> zip"
 STAGE="$(mktemp -d "${TMPDIR:-/tmp}/snstage.XXXXXX")" || { echo "mktemp failed" >&2; exit 2; }
@@ -79,7 +88,7 @@ case "$(basename -- "${STAGE:-/}")" in snstage.?*) ;; *) echo "bad stage dir '$S
 trap 'case "$(basename -- "${STAGE:-/}")" in snstage.?*) [ -d "$STAGE" ] && rm -rf -- "$STAGE";; esac' EXIT
 mkdir "$STAGE/SafeNet"
 ditto "$APP" "$STAGE/SafeNet/SafeNet.app"
-cp "Resources/$README_NAME" "$STAGE/SafeNet/$README_NAME"
+cp "$DIST/$README_NAME" "$STAGE/SafeNet/$README_NAME"
 xattr -cr "$STAGE/SafeNet"
 ditto -c -k --keepParent "$STAGE/SafeNet" "$DIST/SafeNet.zip"
 ( cd "$DIST" && shasum -a 256 SafeNet.zip | tee SafeNet.zip.sha256 )

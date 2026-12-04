@@ -41,7 +41,7 @@ SafeNet реагирует на события macOS и регулярно св�
 
 **[Скачать](https://github.com/orleony/safenet/releases/latest)** · [История релизов](https://github.com/orleony/safenet/releases)
 
-[Скачать тестовую сборку macOS](https://github.com/orleony/safenet/releases/download/dev-macos/SafeNet-dev.zip)
+[Тестовый SafeNet.app и инструкция в dev/dist](dist)
 
 Архив содержит готовый `SafeNet.app` для Intel и Apple Silicon и текстовую инструкцию.
 

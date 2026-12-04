@@ -1,19 +1,20 @@
-SafeNet 1.0.0
-=============
+SafeNet
+====================
 
 Что это
 -------
 SafeNet живёт в строке меню (в Доке его нет) и следит за вашим внешним IP.
 Если IP или страна не из разрешённого списка (VPN отключился, сменился сервер,
 сеть пропала), SafeNet замораживает выбранные приложения (например, Claude,
-ChatGPT, Cursor), чтобы они не успели ничего отправить. Если за отведённое время
-(по умолчанию 20 секунд) всё не вернулось в норму, приложения закрываются.
-Когда IP снова правильный, замороженные приложения сразу оживают.
+ChatGPT, Cursor) после обнаружения проблемы. Если адрес не вернулся за
+отведённое время, применяется действие из настроек. По умолчанию через
+20 секунд SafeNet закрывает приложение. Если проверка снова проходит,
+замороженные приложения продолжают работу.
 
 
 Установка
 ---------
-1. Распакуйте архив (двойной щелчок по SafeNet.zip).
+1. Если скачали ZIP из Releases, распакуйте его и откройте папку SafeNet.
 2. Перетащите SafeNet.app в папку «Программы».
 
 
@@ -237,11 +238,11 @@ hysteria2:// / hy2://, tuic://) и нажмите «Подключить».
     закрыться (SIGCONT, затем SIGTERM) и ждёт до «Ожидания при закрытии»
     (по умолчанию 5 секунд), только потом закрывает принудительно. В эти
     секунды приложение снова работает.
-  - Сторож (процесс, который размораживает приложения, если SafeNet упал)
-    называется так же, как SafeNet: «SafeNetApp». Команда
-    `killall -9 SafeNetApp` убьёт и его — тогда замороженные приложения
-    останутся остановленными до следующего запуска SafeNet (при запуске он
-    их сразу разморозит). Обычный выход из меню так не делает.
+  - После сбоя сторож пробует один раз перезапустить SafeNet. Замороженные
+    программы остаются на паузе до свежей проверки. Если перезапуск не
+    удался, сторож пробует снять заморозку. При обычном выходе SafeNet
+    размораживает приложения. Если одновременно завершить и SafeNet,
+    и его сторожа, запустите SafeNet снова для восстановления защиты.
   - Tailscale и любой другой интерфейс utun считаются «туннелем». Это влияет
     только на проверку DNS и на надпись «VPN: активен»; решение о заморозке
     принимается по внешнему IP.
@@ -268,10 +269,8 @@ first allow your VPN's countries/IPs, then pick the apps to protect (with an emp
 allow list the protected apps stay frozen, but are never closed, until you allow one). Settings live in
 ~/Library/Application Support/SafeNet/config.yaml. Network events are handled
 within tens to hundreds of milliseconds, but a silent IP change is only caught by
-polling (default every 5 s), so keep your VPN's own kill switch on. Only IP-lookup
-services and /cdn-cgi/trace of five AI hosts are contacted; no telemetry. The 5-second
-poll (only while apps are protected) asks just Cloudflare (1.1.1.1/cdn-cgi/trace) and
-api.country.is and compares the IP; all services (plus ipinfo.io, ipapi.co, ifconfig.co,
-v6.ident.me) are asked at start, on network change/wake/manual check, every 10 minutes and
-whenever the IP looks different. Rate-limited services (HTTP 429/5xx) are skipped for 1 min,
-doubling up to 60 min; network change, wake and a manual check ask all of them again.
+polling (default every 5 s). Keep your VPN's network-level kill switch enabled
+if you need to block traffic during detection. The quick IPv4 check uses
+Cloudflare and ipify. A full check also runs on network changes, wakeup,
+manual refresh, and when the quick check needs confirmation. IP and
+country are resolved separately.

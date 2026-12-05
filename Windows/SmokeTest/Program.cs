@@ -68,9 +68,11 @@ try
     app = Process.Start(info)!;
     appErrors = app.StandardError.ReadToEndAsync();
 
+    await WaitForGuardStatusAsync("Нет защищаемых приложений");
+    await ConfirmBothResumedAsync("unconfigured application processes to keep running before selection");
     var opened = await SendAsync("panel");
     if (opened.Code != 0)
-        throw new InvalidOperationException(opened.Text);
+        throw new InvalidOperationException(await DescribeAppFailureAsync(opened.Text));
     await UntilAsync(() =>
     {
         app.Refresh();
@@ -206,13 +208,18 @@ async Task WaitForGuardStatusAsync(string expected)
         if (reply.Code == 0 && reply.Text.Contains(expected, StringComparison.Ordinal))
             return;
         if (app?.HasExited == true)
-        {
-            string details = appErrors is null ? "" : await appErrors.WaitAsync(TimeSpan.FromSeconds(3));
-            throw new InvalidOperationException($"SafeNet exited before reporting protection (0x{app.ExitCode:X8}). {details}");
-        }
+            throw new InvalidOperationException(await DescribeAppFailureAsync($"SafeNet did not report '{expected}'."));
         await Task.Delay(200);
     }
     throw new TimeoutException($"SafeNet did not report '{expected}' for the fixture. {lastReply?.Text}");
+}
+
+async Task<string> DescribeAppFailureAsync(string message)
+{
+    if (app?.HasExited != true)
+        return message;
+    string details = appErrors is null ? "" : await appErrors.WaitAsync(TimeSpan.FromSeconds(3));
+    return $"{message} SafeNet exited with 0x{app.ExitCode:X8}. {details}";
 }
 
 Task<CommandReply> SendAsync(params string[] command) =>

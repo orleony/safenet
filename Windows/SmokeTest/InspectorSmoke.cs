@@ -36,8 +36,6 @@ internal static class InspectorSmoke
         {
             SelectTab(window, id, heading);
             Console.WriteLine($"PASS {id} displays {heading}");
-            if (id == "AppsTab")
-                VerifyAppDiscovery(window);
         }
         SelectTab(window, Tabs[0].Id, Tabs[0].Heading);
     }, TimeSpan.FromSeconds(35));
@@ -385,23 +383,41 @@ internal static class InspectorSmoke
             $"selected {id} with visible heading {heading}");
     }
 
-    private static void VerifyAppDiscovery(AutomationElement panel)
+    internal static Task AddRunningApplicationAsync(nint panel, string executable, string? screenshots) =>
+        OnAutomationThreadAsync(() =>
     {
-        var discovery = WaitFor(() => FindId(panel, "AppDiscovery"), "application discovery expander");
-        if (!discovery.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out var item) ||
-            item is not ExpandCollapsePattern expander)
+        FocusPanel(panel);
+        var window = AutomationElement.FromHandle(panel);
+        SelectTab(window, "AppsTab", "Защищаемые приложения");
+        Click(panel, WaitFor(() => FindId(window, "AddProtectedApplication"), "add protected application button"));
+        var search = WaitFor(() => FindId(window, "RunningAppSearch"), "running application search field");
+        Click(panel, search);
+        WaitFor(() => search.Current.HasKeyboardFocus ? search : null, "application search to receive pointer focus");
+        NativeInput.PressControl(AKey);
+        NativeInput.Type(executable);
+
+        var results = WaitFor(() => FindId(window, "RunningAppResults"), "running applications result list");
+        var rowTypes = new OrCondition(Named(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            Named(AutomationElement.ControlTypeProperty, ControlType.DataItem));
+        var row = WaitFor(() => results.FindAll(TreeScope.Descendants, rowTypes).Cast<AutomationElement>()
+            .FirstOrDefault(candidate => !candidate.Current.IsOffscreen &&
+                candidate.Current.Name.Contains(executable, StringComparison.OrdinalIgnoreCase)),
+            "disposable fixture found by searching the running application list");
+        Click(panel, row);
+        if (!string.IsNullOrWhiteSpace(screenshots))
         {
-            throw new InvalidOperationException("AppDiscovery does not expose ExpandCollapsePattern.");
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            Capture(panel, screenshots, "running-app-picker-dark.png", dark: true, activate: false,
+                darkPopup: null, deadline.Token);
         }
 
-        expander.Expand();
-        WaitFor(() => expander.Current.ExpandCollapseState == ExpandCollapseState.Expanded &&
-                      FindId(panel, "DiscoveredApplications") is { } selector &&
-                      selector.Current.ControlType == ControlType.ComboBox && !selector.Current.IsOffscreen
-            ? selector : null, "visible discovered-app selector");
-        expander.Collapse();
-        Console.WriteLine("PASS application discovery expands and shows its selector");
-    }
+        var add = WaitFor(() => FindId(window, "RunningAppAdd") is { } button && button.Current.IsEnabled
+            && !button.Current.IsOffscreen ? button : null, "selected application ready to protect");
+        Click(panel, add);
+        WaitFor(() => FindId(window, "AddProtectedApplication") is { } reopened
+            && !reopened.Current.IsOffscreen ? reopened : null, "application added and running-process list dismissed");
+        SelectTab(window, Tabs[0].Id, Tabs[0].Heading);
+    }, TimeSpan.FromSeconds(35));
 
     private static void VerifyFrozenMenuActions(AutomationElement menu)
     {

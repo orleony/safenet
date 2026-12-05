@@ -177,15 +177,17 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
 
     private sealed class Watchdog(ProtectionNative native) : IDisposable
     {
+        private const long CloseScanInterval = 350;
         private readonly Dictionary<ProtectionNative.Identity, FrozenProcess> frozen = [];
         private readonly Dictionary<string, CloseBatch> closing = new(StringComparer.OrdinalIgnoreCase);
         internal bool HasPendingClose => closing.Values.Any(batch => batch.Items.Count != 0);
 
         internal ProcessProtectionResult Apply(Command command)
         {
-            if (!native.IsSafePath(command.Path))
+            if (command.Operation is "freeze" or "close" && !native.IsSafePath(command.Path))
                 return new(Error: "Системный процесс или SafeNet нельзя выбрать для защиты");
-            AdvanceClosing();
+            if (command.Operation != "release")
+                AdvanceClosing();
             PruneExited();
             return command.Operation switch
             {
@@ -199,7 +201,8 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
 
         private ProcessProtectionResult Freeze(string path)
         {
-            if (native.FindTargets(path, out bool inaccessible) is not { } candidates)
+            var known = frozen.Values.Where(state => state.Paths.Contains(path)).Select(state => state.Target);
+            if (native.FindTargets(path, out bool inaccessible, known) is not { } candidates)
                 return new(Error: "Не удалось получить список процессов Windows");
 
             foreach (var candidate in candidates)
@@ -223,7 +226,7 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
 
             var managed = frozen.Values.Where(state => state.Paths.Contains(path)).ToArray();
             if (managed.Length == 0)
-                return new(Error: inaccessible ? "Не удалось открыть выбранный процесс Windows" : null);
+                return new(Error: inaccessible ? "Windows не предоставила доступ к выбранному процессу" : null);
 
             // One system thread snapshot per pass for all children of the selected application.
             var owners = managed.Select(state => state.Target.Id.Pid).ToHashSet();
@@ -253,6 +256,18 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
 
         private ProcessProtectionResult Release(string path)
         {
+            int closed = 0;
+            if (closing.Remove(path, out var batch))
+            {
+                closed = batch.Closed;
+                foreach (var target in batch.Items)
+                {
+                    if (!ProtectionNative.IsAlive(target.Handle))
+                        closed++;
+                    target.Dispose();
+                }
+            }
+
             int resumed = 0;
             bool failed = false;
             foreach (var item in frozen.ToArray())
@@ -275,24 +290,40 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
                 state.Target.Dispose();
                 frozen.Remove(item.Key);
             }
-            return new(Matched: resumed, Error: failed ? "Часть процессов Windows пока не удалось возобновить" : null);
+            return new(Matched: resumed, Closed: closed,
+                Error: failed ? "Часть процессов Windows пока не удалось возобновить" : null);
         }
 
         private ProcessProtectionResult Close(string path, int gracefulSeconds)
         {
             if (closing.TryGetValue(path, out var existing) && existing.Items.Count > 0)
                 return ReadCloseStatus(path);
-            if (native.FindTargets(path, out bool inaccessible) is not { } candidates)
+            var known = frozen.Values.Where(state => state.Paths.Contains(path)).Select(state => state.Target).ToArray();
+            if (native.FindTargets(path, out bool inaccessible, known) is not { } candidates)
                 return new(Error: "Не удалось получить список процессов Windows");
 
-            foreach (var state in frozen.Values.Where(entry => entry.Paths.Contains(path)))
+            foreach (var target in known)
             {
                 // If a protected parent exited, keep the previously matched descendant in the batch.
-                if (candidates.All(target => target.Id != state.Target.Id))
-                    candidates.Add(state.Target);
+                if (candidates.All(candidate => candidate.Id != target.Id))
+                    candidates.Add(target);
             }
 
-            var batch = new CloseBatch { Failure = inaccessible, Deadline = Environment.TickCount64 + gracefulSeconds * 1000L };
+            long now = Environment.TickCount64;
+            var batch = new CloseBatch
+            {
+                Failure = inaccessible,
+                Deadline = now + gracefulSeconds * 1000L,
+                NextScan = now + CloseScanInterval
+            };
+            AddCloseTargets(batch, candidates, now);
+            closing[path] = batch;
+            AdvanceClosing();
+            return ReadCloseStatus(path);
+        }
+
+        private void AddCloseTargets(CloseBatch batch, List<ProtectionNative.Target> candidates, long now)
+        {
             foreach (var candidate in candidates)
             {
                 if (IsClosing(candidate.Id))
@@ -319,20 +350,32 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
                     candidate.Dispose();
                     continue;
                 }
-                ProtectionNative.RequestClose(candidate);
+                if (now < batch.Deadline)
+                    ProtectionNative.RequestClose(candidate);
                 batch.Items.Add(candidate);
             }
-
-            closing[path] = batch;
-            AdvanceClosing();
-            return ReadCloseStatus(path);
         }
 
         internal void AdvanceClosing()
         {
             long now = Environment.TickCount64;
-            foreach (var batch in closing.Values)
+            foreach (var (path, batch) in closing)
             {
+                // Apps can launch new workers after handling WM_CLOSE or while relaunching.
+                // Keep discovery bounded by the original close deadline and wait budget.
+                if (batch.Items.Count > 0 && now < batch.Deadline + 3000 &&
+                    (now >= batch.NextScan || batch.Items.All(target => !ProtectionNative.IsAlive(target.Handle))))
+                {
+                    batch.NextScan = now + CloseScanInterval;
+                    if (native.FindTargets(path, out bool inaccessible, batch.Items) is { } candidates)
+                    {
+                        batch.Failure |= inaccessible;
+                        AddCloseTargets(batch, candidates, now);
+                    }
+                    else
+                        batch.Failure = true;
+                }
+
                 for (int i = batch.Items.Count - 1; i >= 0; i--)
                 {
                     var target = batch.Items[i];
@@ -412,6 +455,7 @@ internal sealed class ProtectionProcesses : IProtectionProcesses
             internal List<ProtectionNative.Target> Items { get; } = [];
             internal HashSet<ProtectionNative.Identity> TerminateRequested { get; } = [];
             internal long Deadline { get; init; }
+            internal long NextScan { get; set; }
             internal int Closed { get; set; }
             internal bool Failure { get; set; }
         }

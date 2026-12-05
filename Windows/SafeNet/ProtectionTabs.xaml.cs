@@ -34,7 +34,13 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     private ProtectionJournalRow[] journal = [];
     private string journalFilter = "all";
     private string notice = "";
+    private bool choosingRunningApp;
     private bool scanningApplications;
+    private string runningAppSearch = "";
+    private string? runningAppFailure;
+    private string? selectedRunningPath;
+    private RunningApplication[] runningApplications = [];
+    private ListCollectionView? runningAppResults;
 
     internal event Func<SafeNetSettings, string?>? SaveSettings;
     internal event Func<string?>? ClearJournalRequested;
@@ -57,6 +63,7 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         {
             section = value;
             SectionHost.ContentTemplate = (DataTemplate)Resources[value.ToString()];
+            Notify();
         }
     }
 
@@ -72,11 +79,55 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
 
     public AppRow[] AppRows { get; private set; } = [];
     public AppEdit? AppDraft { get; private set; }
-    public bool EditingApp => AppDraft is not null;
+    public bool EditingApp => AppDraft is not null && !ChoosingRunningApp;
     public bool AppsEmpty => AppRows.Length == 0;
-    public Choice[] DiscoveredApplications { get; private set; } = [];
-    public string? SelectedDiscoveredApplication { get; set; }
-    public string DiscoveryStatus { get; private set; } = "";
+    public bool ChoosingRunningApp => choosingRunningApp;
+    public bool ShowingSavedApps => !ChoosingRunningApp;
+    public bool CanRefreshRunningApps => !scanningApplications;
+    public bool CanAddRunningApp => !scanningApplications && SelectedRunningPath is not null;
+    public ListCollectionView RunningAppResults => runningAppResults ??= CreateRunningAppView();
+    public string RunningAppStatus
+    {
+        get
+        {
+            if (scanningApplications)
+                return "Обновляем список…";
+            if (runningAppFailure is { } failure)
+                return failure;
+            if (!RunningAppResults.IsEmpty)
+                return "";
+            return runningAppSearch.Trim().Length > 0
+                ? "Ничего не найдено."
+                : "Нет доступных запущенных программ. Можно выбрать EXE.";
+        }
+    }
+    public string RunningAppSearch
+    {
+        get => runningAppSearch;
+        set
+        {
+            if (value == runningAppSearch)
+                return;
+            string? previous = SelectedRunningPath;
+            runningAppSearch = value;
+            RunningAppResults.Refresh();
+            RestoreRunningSelection(previous);
+            Notify();
+            Notify(nameof(RunningAppStatus));
+        }
+    }
+    public string? SelectedRunningPath
+    {
+        get => selectedRunningPath;
+        set
+        {
+            if (value == selectedRunningPath)
+                return;
+            selectedRunningPath = value;
+            Notify();
+            Notify(nameof(CanAddRunningApp));
+        }
+    }
 
     public Allowance[] AllowedCountries { get; private set; } = [];
     public Allowance[] AllowedAddresses { get; private set; } = [];
@@ -268,6 +319,107 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         Notify(nameof(CanInstallUpdate));
     }
 
+    private async void OpenRunningAppPicker(object sender, RoutedEventArgs e)
+    {
+        Notice = "";
+        SelectedRunningPath = null;
+        RunningAppSearch = "";
+        SetRunningAppPickerOpen(true);
+        await LoadRunningApplications();
+    }
+
+    private void CancelRunningAppPicker(object sender, RoutedEventArgs e)
+    {
+        Notice = "";
+        SetRunningAppPickerOpen(false);
+    }
+
+    private void SetRunningAppPickerOpen(bool open)
+    {
+        choosingRunningApp = open;
+        Notify(nameof(ChoosingRunningApp));
+        Notify(nameof(ShowingSavedApps));
+        Notify(nameof(EditingApp));
+    }
+
+    private void FocusRunningAppSearch(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is true && sender is TextBox search)
+            search.Dispatcher.InvokeAsync(() =>
+            {
+                if (!search.IsVisible)
+                    return;
+                search.BringIntoView();
+                search.Focus();
+            });
+    }
+
+    private async void RefreshRunningApplications(object sender, RoutedEventArgs e) =>
+        await LoadRunningApplications();
+
+    private async Task LoadRunningApplications()
+    {
+        if (scanningApplications)
+            return;
+
+        scanningApplications = true;
+        runningAppFailure = null;
+        Notify(nameof(CanRefreshRunningApps));
+        Notify(nameof(CanAddRunningApp));
+        Notify(nameof(RunningAppStatus));
+        try
+        {
+            runningApplications = await Task.Run(AppCatalog.Running);
+        }
+        catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
+        {
+            runningApplications = [];
+            runningAppFailure = "Не удалось получить список. Можно выбрать EXE.";
+        }
+        finally
+        {
+            scanningApplications = false;
+        }
+
+        string? previous = SelectedRunningPath;
+        runningAppResults = CreateRunningAppView();
+        Notify(nameof(RunningAppResults));
+        RestoreRunningSelection(previous);
+        Notify(nameof(CanRefreshRunningApps));
+        Notify(nameof(CanAddRunningApp));
+        Notify(nameof(RunningAppStatus));
+    }
+
+    private ListCollectionView CreateRunningAppView()
+    {
+        var view = new ListCollectionView(runningApplications)
+        {
+            Filter = item => item is RunningApplication app && MatchesRunningApp(app)
+        };
+        view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(RunningApplication.Group)));
+        return view;
+    }
+
+    private bool MatchesRunningApp(RunningApplication app)
+    {
+        string query = runningAppSearch.Trim();
+        return app.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
+            || app.Path.Contains(query, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void RestoreRunningSelection(string? path)
+    {
+        SelectedRunningPath = path is not null && runningApplications.Any(app => SamePath(app.Path, path) && MatchesRunningApp(app))
+            ? path
+            : null;
+    }
+
+    private void AddRunningApplication(object sender, RoutedEventArgs e)
+    {
+        if (CanAddRunningApp && SelectedRunningPath is { } path)
+            EnableApplication(path);
+    }
+
     private void BrowseApplication(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -281,79 +433,31 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         if (selected != true)
             return;
 
-        CreateAppDraft(dialog.FileName);
+        EnableApplication(dialog.FileName);
     }
 
-    private async void LoadDiscoveredApplications(object sender, RoutedEventArgs e)
+    private void EnableApplication(string path)
     {
-        if (scanningApplications)
+        if (AppCatalog.SelectablePath(path) is not { } fullPath)
+        {
+            Notice = "Выберите EXE пользовательской программы. Системные файлы и SafeNet добавить нельзя.";
             return;
-
-        scanningApplications = true;
-        DiscoveryStatus = "Поиск приложений…";
-        Notify(nameof(DiscoveryStatus));
-        try
-        {
-            DiscoveredApplications = await Task.Run(GetDiscoveredApplications);
-            DiscoveryStatus = DiscoveredApplications.Length == 0 ? "Приложения не найдены. Можно указать EXE вручную." : "";
         }
-        catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
-        {
-            DiscoveredApplications = [];
-            DiscoveryStatus = "Не удалось получить список. Можно выбрать EXE вручную.";
-        }
-        finally
-        {
-            scanningApplications = false;
-        }
-        Notify(nameof(DiscoveredApplications));
-        Notify(nameof(DiscoveryStatus));
-    }
 
-    private void ChooseDiscoveredApplication(object sender, RoutedEventArgs e)
-    {
-        if (SelectedDiscoveredApplication is { } path)
-            CreateAppDraft(path);
-    }
-
-    private static Choice[] GetDiscoveredApplications()
-    {
-        using var self = Process.GetCurrentProcess();
-        int session = self.SessionId;
-        string system = Environment.GetFolderPath(Environment.SpecialFolder.Windows) + Path.DirectorySeparatorChar;
-        var paths = new Dictionary<string, Choice>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, path) in AppCatalog.Installed())
-            paths.TryAdd(path, new Choice($"{name} · {path}", path));
-        foreach (var process in Process.GetProcesses())
+        var previous = settings.Apps.FirstOrDefault(rule => SamePath(Path.GetFullPath(rule.Path), fullPath));
+        if (previous is { Enabled: true })
         {
-            using (process)
-            {
-                try
-                {
-                    if (process.Id == self.Id || process.SessionId != session)
-                        continue;
-                    string? path = process.MainModule?.FileName;
-                    if (path is null || path.StartsWith(system, StringComparison.OrdinalIgnoreCase)
-                        || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    string? name = AppCatalog.KnownName(path);
-                    if (name is not null || process.MainWindowHandle != nint.Zero)
-                        paths.TryAdd(path, new Choice($"{name ?? process.ProcessName} · {path}", path));
-                }
-                catch (Exception error) when (error is InvalidOperationException or Win32Exception or NotSupportedException)
-                {
-                    // A process can exit or deny access while the picker scans.
-                }
-            }
+            Notice = $"Защита для «{previous.Name}» уже включена.";
+            SetRunningAppPickerOpen(false);
+            return;
         }
-        return [.. paths.Values.OrderBy(choice => choice.Label, StringComparer.OrdinalIgnoreCase)];
-    }
 
-    private void CreateAppDraft(string path)
-    {
-        var previous = settings.Apps.FirstOrDefault(rule => SamePath(rule.Path, path));
-        SetAppDraft(AppEdit.From(previous ?? new AppRule(path, AppCatalog.KnownName(path) ?? Path.GetFileNameWithoutExtension(path),
-            false), previous is not null));
+        var rule = previous is null
+            ? new AppRule(fullPath, AppCatalog.DisplayName(fullPath), Enabled: true)
+            : previous with { Enabled = true };
+        string message = previous is null ? $"«{rule.Name}» добавлено. Защита включена." : $"Защита для «{rule.Name}» включена.";
+        if (Apply(settings with { Apps = ReplaceApp(rule) }, message))
+            SetRunningAppPickerOpen(false);
     }
 
     private void ShowAppEditor(object sender, DependencyPropertyChangedEventArgs e)
@@ -365,7 +469,7 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
     private void EditApplication(object sender, RoutedEventArgs e)
     {
         if (sender is FrameworkElement { DataContext: AppRow row })
-            SetAppDraft(AppEdit.From(row.Rule, true));
+            SetAppDraft(AppEdit.From(row.Rule));
     }
 
     private void ToggleApplication(object sender, RoutedEventArgs e)
@@ -403,7 +507,12 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         }
 
         var previous = settings.Apps.FirstOrDefault(rule => SamePath(rule.Path, draft.Path));
-        var changed = new AppRule(draft.Path, name, previous?.Enabled ?? false, allowed, graceSeconds);
+        if (previous is null)
+        {
+            Notice = "Приложение уже удалено из списка.";
+            return;
+        }
+        var changed = previous with { Name = name, Allowed = allowed, GraceSeconds = graceSeconds };
         if (Apply(settings with { Apps = ReplaceApp(changed) }, "Правила сохранены."))
             SetAppDraft(null, clearNotice: false);
     }
@@ -854,7 +963,6 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         public string Name { get; set; } = "";
         public string Allowed { get; set; } = "";
         public string GraceSeconds { get; set; } = "";
-        public bool Exists { get; init; }
         public bool HasOwnRules
         {
             get => hasOwnRules;
@@ -866,10 +974,10 @@ public partial class ProtectionTabs : UserControl, INotifyPropertyChanged
         }
         public event PropertyChangedEventHandler? PropertyChanged;
 
-        internal static AppEdit From(AppRule value, bool exists) => new()
+        internal static AppEdit From(AppRule value) => new()
         {
             Path = value.Path, Name = value.Name, Allowed = value.Allowed ?? "", HasOwnRules = value.Allowed is not null,
-            GraceSeconds = value.GraceSeconds?.ToString(CultureInfo.InvariantCulture) ?? "", Exists = exists
+            GraceSeconds = value.GraceSeconds?.ToString(CultureInfo.InvariantCulture) ?? ""
         };
     }
 

@@ -20,9 +20,11 @@ internal sealed class ProtectionNative
     private readonly SecurityIdentifier? user;
     private readonly uint session;
     private readonly uint parentPid;
-    private readonly string executable = Environment.ProcessPath ?? "";
+    private readonly string executable = NormalizePath(Environment.ProcessPath ?? "") ?? "";
     private readonly string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows)
         .TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+    private readonly string? finalExecutable;
+    private readonly string? finalWindows;
 
     internal ProtectionNative(uint parentPid)
     {
@@ -31,6 +33,9 @@ internal sealed class ProtectionNative
         user = identity.User;
         if (!ProcessIdToSessionId((uint)Environment.ProcessId, out session))
             throw new InvalidOperationException("Windows did not identify the SafeNet session.");
+        finalExecutable = FinalLocalPath(executable);
+        var windowsPath = FinalLocalPath(windows.TrimEnd(Path.DirectorySeparatorChar));
+        finalWindows = windowsPath is null ? null : windowsPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
     }
 
     internal bool IsCompanionParent()
@@ -41,86 +46,189 @@ internal sealed class ProtectionNative
             return false;
 
         using var parent = OpenProcess(QueryProcess | Synchronize, false, parentPid);
-        return IsOwnSession(parentPid) && IsAlive(parent) && SameUser(parent) &&
-               string.Equals(ImagePath(parent), executable, StringComparison.OrdinalIgnoreCase);
+        if (!IsOwnSession(parentPid) || !IsAlive(parent) || SameUserResult(parent) != true || ImagePath(parent) is not { } image)
+            return false;
+        return SamePath(NormalizePath(image), executable) || (finalExecutable is not null &&
+            (SamePath(NormalizePath(image), finalExecutable) || SamePath(FinalLocalPath(image), finalExecutable)));
     }
 
-    internal bool IsSafePath(string path) =>
-        Path.IsPathFullyQualified(path) &&
-        !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) &&
-        !string.Equals(path, executable, StringComparison.OrdinalIgnoreCase);
+    internal static IReadOnlyList<(int Pid, string Path)> ListOwnApplications()
+    {
+        var native = new ProtectionNative(0);
+        var snapshot = ReadProcesses();
+        if (snapshot is null || native.user is null)
+            return [];
 
-    internal List<Target>? FindTargets(string path, out bool inaccessible)
+        var applications = new List<(int Pid, string Path)>();
+        foreach (var entry in snapshot.Values)
+        {
+            if (entry.Pid == Environment.ProcessId || !native.IsOwnSession(entry.Pid))
+                continue;
+
+            using var target = native.TryOpenTarget(entry.Pid, null, null, out _);
+            if (target is not null)
+                applications.Add(((int)entry.Pid, target.Path));
+        }
+        return applications;
+    }
+
+    internal bool IsSafePath(string path) => NormalizePath(path) is { } normalized && IsSafeNormalizedPath(normalized)
+        && (FinalLocalPath(normalized) is not { } resolved || IsSafeNormalizedPath(resolved));
+
+    private bool IsSafeNormalizedPath(string path) =>
+        !path.StartsWith(windows, StringComparison.OrdinalIgnoreCase) &&
+        (finalWindows is null || !path.StartsWith(finalWindows, StringComparison.OrdinalIgnoreCase)) &&
+        !SamePath(path, executable) && !SamePath(path, finalExecutable);
+
+    internal List<Target>? FindTargets(string path, out bool inaccessible, IEnumerable<Target>? known = null)
     {
         inaccessible = false;
         var snapshot = ReadProcesses();
-        if (snapshot is null || user is null)
+        if (snapshot is null || user is null || NormalizePath(path) is not { } selected)
             return null;
 
         var byParent = snapshot.Values.ToLookup(process => process.Parent);
         var targets = new List<Target>();
-        var filename = Path.GetFileName(path);
+        string? resolved = FinalLocalPath(selected);
+        if (resolved is not null && !IsSafeNormalizedPath(resolved))
+        {
+            inaccessible = true;
+            return targets;
+        }
+
+        string filename = Path.GetFileName(selected);
+        string? resolvedFilename = Path.GetFileName(resolved);
         foreach (var entry in snapshot.Values)
         {
-            if (!string.Equals(entry.Name, filename, StringComparison.OrdinalIgnoreCase) || !IsOwnSession(entry.Pid) ||
+            if ((!SamePath(entry.Name, filename) && !SamePath(entry.Name, resolvedFilename)) || !IsOwnSession(entry.Pid) ||
                 entry.Pid == parentPid || entry.Pid == Environment.ProcessId)
                 continue;
 
-            using var probe = OpenProcess(QueryProcess | Synchronize, false, entry.Pid);
-            var image = ImagePath(probe);
-            if (image is null)
-            {
-                inaccessible |= IsAlive(probe) || probe.IsInvalid;
-                continue;
-            }
-            if (!string.Equals(image, path, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            var root = TryOpen(entry.Pid, image);
-            if (root is null)
-            {
-                inaccessible |= IsAlive(probe);
-                continue;
-            }
-            targets.Add(root);
+            if (TryOpenTarget(entry.Pid, selected, resolved, out bool denied) is { } root)
+                targets.Add(root);
+            inaccessible |= denied;
         }
 
-        // A child's creation time must be compatible with the retained parent handle.
-        var visited = new HashSet<uint>(targets.Select(target => target.Id.Pid));
-        for (int i = 0; i < targets.Count; i++)
+        // Retained handles identify descendants even if the original app parent has just exited.
+        var parents = new Queue<(Identity Id, long Exited)>(targets.Select(target => (target.Id, 0L)));
+        foreach (var target in known ?? [])
         {
-            var parent = targets[i];
+            if (IsAlive(target.Handle))
+                parents.Enqueue((target.Id, 0));
+            else if (!target.Handle.IsClosed && GetProcessTimes(target.Handle, out _, out long exited, out _, out _) && exited > 0)
+                parents.Enqueue((target.Id, exited));
+        }
+
+        var visited = new HashSet<uint>(parents.Select(parent => parent.Id.Pid));
+        while (parents.TryDequeue(out var parent))
+        {
             foreach (var child in byParent[parent.Id.Pid])
             {
                 if (!visited.Add(child.Pid) || !IsOwnSession(child.Pid) ||
                     child.Pid == parentPid || child.Pid == Environment.ProcessId)
                     continue;
 
-                var target = TryOpen(child.Pid);
+                var target = TryOpenTarget(child.Pid, null, null, out bool denied, parent.Id.Created, parent.Exited);
+                inaccessible |= denied;
                 if (target is null)
                     continue;
-                if (target.Id.Created < parent.Id.Created)
-                    target.Dispose();
-                else
-                    targets.Add(target);
+                targets.Add(target);
+                parents.Enqueue((target.Id, 0));
             }
         }
         return targets;
     }
 
-    private Target? TryOpen(uint pid, string? expectedPath = null)
+    private Target? TryOpenTarget(uint pid, string? selected, string? resolved, out bool inaccessible,
+        long parentCreated = 0, long parentExited = 0)
     {
+        inaccessible = false;
         var handle = OpenProcess(QueryProcess | Synchronize, false, pid);
-        var path = ImagePath(handle);
-        if (path is not null && IsSafePath(path) &&
-            (expectedPath is null || string.Equals(expectedPath, path, StringComparison.OrdinalIgnoreCase))
-            && SameUser(handle) && IsAlive(handle)
-            && GetProcessTimes(handle, out long created, out _, out _, out _))
+        bool retained = false;
+        try
         {
-            return new Target(new Identity(pid, created), handle);
+            if (handle.IsInvalid)
+            {
+                inaccessible = Marshal.GetLastWin32Error() == 5; // ERROR_ACCESS_DENIED
+                return null;
+            }
+            if (!IsAlive(handle))
+                return null;
+
+            string? queried = ImagePath(handle);
+            var image = queried is null ? null : NormalizePath(queried);
+            if (image is null)
+            {
+                inaccessible = IsAlive(handle);
+                return null;
+            }
+            if (!IsSafeNormalizedPath(image))
+                return null;
+
+            var finalImage = FinalLocalPath(image);
+            if (finalImage is not null && !IsSafeNormalizedPath(finalImage))
+                return null;
+            // Only Windows-resolved local aliases can match an alternate spelling of an app path.
+            if (selected is not null && !SamePath(image, selected) && !SamePath(image, resolved) &&
+                (finalImage is null || (!SamePath(finalImage, selected) && !SamePath(finalImage, resolved))))
+                return null;
+
+            var sameUser = SameUserResult(handle);
+            if (sameUser == false)
+                return null;
+            if (sameUser is null || !IsProcessCritical(handle, out bool critical) || critical ||
+                !GetProcessTimes(handle, out long created, out _, out _, out _))
+            {
+                inaccessible = IsAlive(handle);
+                return null;
+            }
+            if (created < parentCreated || (parentExited > 0 && created > parentExited) || !IsAlive(handle))
+                return null;
+
+            retained = true;
+            return new Target(new Identity(pid, created), handle, image);
         }
-        handle.Dispose();
-        return null;
+        finally
+        {
+            if (!retained)
+                handle.Dispose();
+        }
+    }
+
+    private static bool SamePath(string? first, string? second) =>
+        string.Equals(first, second, StringComparison.OrdinalIgnoreCase);
+
+    private static string? NormalizePath(string path)
+    {
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+            path = @"\\" + path[8..];
+        else if (path.StartsWith(@"\\?\", StringComparison.Ordinal))
+            path = path[4..];
+
+        if (!Path.IsPathFullyQualified(path) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
+            return null;
+        try { return Path.GetFullPath(path); }
+        catch (Exception error) when (error is ArgumentException or IOException or NotSupportedException) { return null; }
+    }
+
+    private static string? FinalLocalPath(string path)
+    {
+        if (path.StartsWith(@"\\", StringComparison.Ordinal))
+            return null;
+
+        const uint shareAll = 7, openExisting = 3, backupSemantics = 0x02000000;
+        using var file = CreateFile(path, 0, shareAll, 0, openExisting, backupSemantics, 0);
+        if (file.IsInvalid)
+            return null;
+
+        var buffer = new StringBuilder(512);
+        uint length = GetFinalPathNameByHandle(file, buffer, (uint)buffer.Capacity, 0);
+        if (length >= buffer.Capacity && length <= 32768)
+        {
+            buffer.EnsureCapacity((int)length);
+            length = GetFinalPathNameByHandle(file, buffer, (uint)buffer.Capacity, 0);
+        }
+        return length > 0 && length < buffer.Capacity ? NormalizePath(buffer.ToString()) : null;
     }
 
     internal static bool SuspendNewThreads(Target target, Dictionary<uint, SafeWaitHandle> held, IReadOnlyList<uint> ids)
@@ -142,11 +250,22 @@ internal sealed class ProtectionNative
                 continue;
 
             var thread = OpenThread(SuspendResumeThread | QueryThread | Synchronize, false, threadId);
-            if (thread.IsInvalid || GetProcessIdOfThread(thread) != target.Id.Pid || !IsAlive(target.Handle) ||
-                SuspendThread(thread) == uint.MaxValue)
+            if (thread.IsInvalid)
+            {
+                // A snapshot thread may have exited before it could be opened.
+                complete &= Marshal.GetLastWin32Error() == 87; // ERROR_INVALID_PARAMETER
+                thread.Dispose();
+                continue;
+            }
+            if (GetProcessIdOfThread(thread) != target.Id.Pid || !IsAlive(thread) || !IsAlive(target.Handle))
             {
                 thread.Dispose();
-                complete = false;
+                continue;
+            }
+            if (SuspendThread(thread) == uint.MaxValue)
+            {
+                complete &= !IsAlive(thread);
+                thread.Dispose();
                 continue;
             }
             held.Add(threadId, thread);
@@ -194,13 +313,31 @@ internal sealed class ProtectionNative
 
     private bool IsOwnSession(uint pid) => ProcessIdToSessionId(pid, out uint candidate) && candidate == session;
 
-    private bool SameUser(SafeWaitHandle process)
+    private bool? SameUserResult(SafeWaitHandle process)
     {
         if (process.IsInvalid || !OpenProcessToken(process, 0x0008, out var token)) // TOKEN_QUERY
-            return false;
+            return null;
         using (token)
-        using (var identity = new WindowsIdentity(token.DangerousGetHandle()))
-            return identity.User is { } owner && user?.Equals(owner) == true;
+        {
+            const int tokenUser = 1;
+            _ = GetTokenInformation(token, tokenUser, 0, 0, out uint size);
+            if (size == 0)
+                return null;
+
+            nint buffer = Marshal.AllocHGlobal((int)size);
+            try
+            {
+                if (!GetTokenInformation(token, tokenUser, buffer, size, out _))
+                    return null;
+                // TOKEN_USER begins with the pointer to the account SID, followed by its attributes.
+                var owner = new SecurityIdentifier(Marshal.ReadIntPtr(buffer));
+                return user?.Equals(owner);
+            }
+            finally
+            {
+                Marshal.FreeHGlobal(buffer);
+            }
+        }
     }
 
     private static string? ImagePath(SafeWaitHandle process)
@@ -261,7 +398,7 @@ internal sealed class ProtectionNative
 
     internal readonly record struct Identity(uint Pid, long Created);
 
-    internal sealed record Target(Identity Id, SafeWaitHandle Handle) : IDisposable
+    internal sealed record Target(Identity Id, SafeWaitHandle Handle, string Path) : IDisposable
     {
         public void Dispose() => Handle.Dispose();
     }
@@ -306,6 +443,17 @@ internal sealed class ProtectionNative
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeWaitHandle OpenProcess(uint access, bool inherit, uint pid);
 
+    [DllImport("kernel32.dll", EntryPoint = "CreateFileW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern SafeFileHandle CreateFile(string path, uint access, uint share, nint security,
+        uint creation, uint flags, nint template);
+
+    [DllImport("kernel32.dll", EntryPoint = "GetFinalPathNameByHandleW", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern uint GetFinalPathNameByHandle(SafeFileHandle file, StringBuilder path, uint size, uint flags);
+
+    [DllImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsProcessCritical(SafeWaitHandle process, [MarshalAs(UnmanagedType.Bool)] out bool critical);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     private static extern SafeWaitHandle OpenThread(uint access, bool inherit, uint thread);
 
@@ -326,6 +474,11 @@ internal sealed class ProtectionNative
 
     [DllImport("advapi32.dll", SetLastError = true)]
     private static extern bool OpenProcessToken(SafeWaitHandle process, uint access, out SafeWaitHandle token);
+
+    [DllImport("advapi32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetTokenInformation(SafeWaitHandle token, int informationClass, nint information,
+        uint length, out uint requiredLength);
 
     [DllImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
     private static extern bool QueryFullProcessImageName(SafeWaitHandle process, uint flags, StringBuilder path, ref uint size);

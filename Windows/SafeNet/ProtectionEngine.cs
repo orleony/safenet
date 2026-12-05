@@ -126,7 +126,7 @@ internal sealed class ProtectionEngine : IDisposable
     internal void CloseNow()
     {
         foreach (var rule in ClosableRules())
-            BeginClose(rule, states[rule.Path]);
+            BeginClose(rule, states[rule.Path], manually: true);
     }
 
     private IEnumerable<AppRule> ClosableRules()
@@ -137,7 +137,7 @@ internal sealed class ProtectionEngine : IDisposable
         {
             var state = states[rule.Path];
             if (state.Phase is ProtectionPhase.Frozen or ProtectionPhase.FreezeFailed &&
-                state.MatchCount > 0 && MayClose(state.Verdict))
+                state.MatchCount > 0 && MayCloseManually(state.Verdict))
                 yield return rule;
         }
     }
@@ -165,9 +165,18 @@ internal sealed class ProtectionEngine : IDisposable
         state.Verdict = verdict;
         if (state.Phase == ProtectionPhase.Closing)
         {
-            FinishClose(rule, state, processes.CloseStatus(rule.Path));
-            if (state.Phase == ProtectionPhase.Closing)
+            bool stillAllowed = !IsPaused && network?.Online == true &&
+                (state.CloseRequestedManually ? MayCloseManually(verdict) : MayCloseAutomatically(verdict));
+            if (stillAllowed)
+            {
+                FinishClose(rule, state, processes.CloseStatus(rule.Path));
+                if (state.Phase == ProtectionPhase.Closing)
+                    return;
+            }
+            else if (!Release(rule.Path, state))
+            {
                 return;
+            }
         }
 
         if (IsPaused || verdict == ProtectionVerdict.Allowed || state.ReleasedAfterTimeout)
@@ -209,11 +218,13 @@ internal sealed class ProtectionEngine : IDisposable
         {
             state.ClearDeadline();
             state.HoldAfterTimeout = false;
+            state.RecordedFreeze = false;
+            state.NeedsRelease = false;
             if (state.Phase != ProtectionPhase.Closed)
                 Set(state, ProtectionPhase.Monitoring, "Не запущено · " + reason);
         }
 
-        if (!MayClose(verdict) || state.MatchCount == 0)
+        if (!MayCloseAutomatically(verdict) || state.MatchCount == 0)
         {
             state.ClearDeadline();
             return;
@@ -247,9 +258,11 @@ internal sealed class ProtectionEngine : IDisposable
         }
     }
 
-    private void BeginClose(AppRule rule, AppState state)
+    private void BeginClose(AppRule rule, AppState state, bool manually = false)
     {
         state.ClearDeadline();
+        state.NeedsRelease = true;
+        state.CloseRequestedManually = manually;
         FinishClose(rule, state, processes.Close(rule.Path, settings.CloseTimeoutSeconds));
     }
 
@@ -292,6 +305,8 @@ internal sealed class ProtectionEngine : IDisposable
 
         if (state.RecordedFreeze && result.Matched > 0)
             Record("resumed", FindAppName(path), "Приложение возобновлено");
+        if (result.Closed > 0)
+            Record("closed", FindAppName(path), $"Закрыто процессов: {result.Closed}");
         state.NeedsRelease = false;
         state.RecordedFreeze = false;
         return true;
@@ -309,8 +324,11 @@ internal sealed class ProtectionEngine : IDisposable
     private void Record(string kind, string app, string detail) =>
         Activity?.Invoke(new ProtectionEvent(time.GetLocalNow(), kind, app, detail));
 
-    private static bool MayClose(ProtectionVerdict verdict) => verdict is not
-        (ProtectionVerdict.Allowed or ProtectionVerdict.Offline or ProtectionVerdict.NoAllowList or ProtectionVerdict.NetworkChanging);
+    private static bool MayCloseManually(ProtectionVerdict verdict) => verdict is not
+        (ProtectionVerdict.Allowed or ProtectionVerdict.Offline or ProtectionVerdict.NetworkChanging);
+
+    private static bool MayCloseAutomatically(ProtectionVerdict verdict) =>
+        verdict != ProtectionVerdict.NoAllowList && MayCloseManually(verdict);
 
     private static void Set(AppState state, ProtectionPhase phase, string detail)
     {
@@ -342,6 +360,7 @@ internal sealed class ProtectionEngine : IDisposable
         internal int MatchCount { get; set; }
         internal bool NeedsRelease { get; set; }
         internal bool RecordedFreeze { get; set; }
+        internal bool CloseRequestedManually { get; set; }
         internal bool HoldAfterTimeout { get; set; }
         internal bool ReleasedAfterTimeout { get; set; }
         internal long? Started { get; set; }

@@ -1,64 +1,73 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
-using Microsoft.Win32;
 
 namespace SafeNet;
 
+internal sealed record RunningApplication(string Name, string Path, bool HasWindow, int ProcessCount)
+{
+    public string Group => HasWindow ? "Приложения" : "Фоновые процессы";
+    public string AccessibleName => $"{Name} · {Path}";
+}
+
 internal static class AppCatalog
 {
-    private sealed record Entry(string Name, string Executable, params string[] RelativePaths);
+    private static readonly Dictionary<string, string> KnownApps = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Claude.exe"] = "Claude",
+        ["ChatGPT.exe"] = "ChatGPT",
+        ["Codex.exe"] = "Codex",
+        ["Cursor.exe"] = "Cursor",
+        ["Discord.exe"] = "Discord",
+        ["chrome.exe"] = "Google Chrome",
+        ["msedge.exe"] = "Microsoft Edge",
+        ["firefox.exe"] = "Mozilla Firefox",
+        ["Telegram.exe"] = "Telegram",
+        ["Code.exe"] = "Visual Studio Code"
+    };
 
-    private static readonly Entry[] CommonApps =
+    internal static RunningApplication[] Running() =>
     [
-        new("Claude", "Claude.exe", @"Anthropic\Claude\Claude.exe"),
-        new("ChatGPT", "ChatGPT.exe", @"OpenAI\ChatGPT\ChatGPT.exe"),
-        new("Codex", "Codex.exe", @"OpenAI\Codex\Codex.exe"),
-        new("Cursor", "Cursor.exe", @"Programs\cursor\Cursor.exe", @"Cursor\Cursor.exe"),
-        new("Discord", "Discord.exe", @"Discord\Discord.exe"),
-        new("Google Chrome", "chrome.exe", @"Google\Chrome\Application\chrome.exe"),
-        new("Microsoft Edge", "msedge.exe", @"Microsoft\Edge\Application\msedge.exe"),
-        new("Mozilla Firefox", "firefox.exe", @"Mozilla Firefox\firefox.exe"),
-        new("Telegram", "Telegram.exe", @"Telegram Desktop\Telegram.exe"),
-        new("Visual Studio Code", "Code.exe", @"Programs\Microsoft VS Code\Code.exe", @"Microsoft VS Code\Code.exe")
+        .. ProtectionNative.ListOwnApplications()
+            .Where(item => item.Path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new RunningApplication(DisplayName(group.Key), group.Key,
+                group.Any(item => HasMainWindow(item.Pid)), group.Count()))
+            .OrderByDescending(app => app.HasWindow)
+            .ThenBy(app => app.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(app => app.Path, StringComparer.OrdinalIgnoreCase)
     ];
 
-    internal static string? KnownName(string path) => CommonApps.FirstOrDefault(app =>
-        string.Equals(Path.GetFileName(path), app.Executable, StringComparison.OrdinalIgnoreCase))?.Name;
+    internal static string DisplayName(string path) =>
+        KnownApps.GetValueOrDefault(Path.GetFileName(path)) ?? Path.GetFileNameWithoutExtension(path);
 
-    internal static IEnumerable<(string Name, string Path)> Installed()
+    internal static string? SelectablePath(string path)
     {
-        string[] roots = [
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)
-        ];
+        if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            return null;
 
-        foreach (var app in CommonApps)
+        try
         {
-            string key = @"Software\Microsoft\Windows\CurrentVersion\App Paths\" + app.Executable;
-            var registered = new[] { Registry.CurrentUser, Registry.LocalMachine }
-                .SelectMany(hive => ReadRegisteredPath(hive, key));
-            var conventional = roots.Where(root => root.Length > 0)
-                .SelectMany(root => app.RelativePaths.Select(relative => Path.Combine(root, relative)));
-            foreach (string path in registered.Concat(conventional).Distinct(StringComparer.OrdinalIgnoreCase))
-                if (Path.IsPathFullyQualified(path) && File.Exists(path) &&
-                    Path.GetFileName(path).Equals(app.Executable, StringComparison.OrdinalIgnoreCase))
-                    yield return (app.Name, path);
+            string fullPath = Path.GetFullPath(path);
+            return new ProtectionNative(0).IsSafePath(fullPath) ? fullPath : null;
+        }
+        catch (Exception error) when (error is ArgumentException or IOException or InvalidOperationException or NotSupportedException)
+        {
+            return null;
         }
     }
 
-    private static string[] ReadRegisteredPath(RegistryKey hive, string path)
+    private static bool HasMainWindow(int processId)
     {
         try
         {
-            using var key = hive.OpenSubKey(path);
-            if (key?.GetValue(null) is string value)
-                return [value.Trim().Trim('"')];
+            using var process = Process.GetProcessById(processId);
+            return process.MainWindowHandle != nint.Zero;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        catch (Exception error) when (error is ArgumentException or InvalidOperationException or Win32Exception or NotSupportedException)
         {
-            // Access to an App Paths entry is optional.
+            // The process may exit after we take the snapshot.
+            return false;
         }
-        return [];
     }
 }

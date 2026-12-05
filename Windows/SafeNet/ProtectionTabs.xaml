@@ -265,36 +265,126 @@
             </Style.Triggers>
         </Style>
 
+        <Style x:Key="RunningAppPickerCard" TargetType="GroupBox">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <Border Style="{StaticResource PanelCard}">
+                            <DockPanel>
+                                <ContentPresenter DockPanel.Dock="Top" ContentSource="Header" Margin="0,0,0,9"
+                                                  TextElement.FontSize="16" TextElement.FontWeight="SemiBold"
+                                                  TextElement.Foreground="{TemplateBinding Foreground}" />
+                                <ContentPresenter />
+                            </DockPanel>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="RunningAppOption" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Border x:Name="Row" Background="Transparent" BorderBrush="Transparent" BorderThickness="1"
+                                CornerRadius="6" Padding="8,4">
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource ButtonFill}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource AccentFill}" />
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource AccentStroke}" />
+                                <Setter Property="Foreground" Value="{DynamicResource PopupSelectionText}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Row" Property="BorderBrush" Value="{DynamicResource Accent}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="Applications">
             <StackPanel>
                 <TextBlock Text="Защищаемые приложения" Style="{StaticResource Heading}" />
                 <TextBlock Text="Включённые приложения замораживаются, когда IP или страна не разрешены. У каждого приложения могут быть свои разрешения и срок заморозки."
                            Style="{StaticResource Introduction}" />
-                <Border Style="{StaticResource PanelCard}">
+                <GroupBox Header="Запущенные приложения" Style="{StaticResource RunningAppPickerCard}"
+                          Visibility="{Binding ChoosingRunningApp, Converter={StaticResource BoolVisibility}}"
+                          AutomationProperties.AutomationId="RunningAppPicker">
+                    <StackPanel>
+                        <DockPanel Margin="0,0,0,7">
+                            <Button DockPanel.Dock="Right" Content="Обновить" Click="RefreshRunningApplications"
+                                    IsEnabled="{Binding CanRefreshRunningApps}" Margin="8,0,0,0"
+                                    AutomationProperties.AutomationId="RunningAppRefresh" Style="{StaticResource InlineButton}" />
+                            <TextBox Text="{Binding RunningAppSearch, UpdateSourceTrigger=PropertyChanged}"
+                                     Tag="Поиск по имени, EXE или пути…" Style="{StaticResource Entry}"
+                                     AutomationProperties.Name="Поиск запущенных приложений"
+                                     AutomationProperties.AutomationId="RunningAppSearch"
+                                     IsVisibleChanged="FocusRunningAppSearch" />
+                        </DockPanel>
+                        <TextBlock Text="{Binding RunningAppStatus}" Foreground="{DynamicResource SecondaryText}"
+                                   TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <ListBox ItemsSource="{Binding RunningAppResults}" SelectedValuePath="Path"
+                                 SelectedValue="{Binding SelectedRunningPath, Mode=TwoWay}"
+                                 ItemContainerStyle="{StaticResource RunningAppOption}" Margin="0,3,0,0" MaxHeight="207"
+                                 VirtualizingPanel.IsVirtualizingWhenGrouping="True" VirtualizingPanel.VirtualizationMode="Recycling"
+                                 ScrollViewer.CanContentScroll="True" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 Background="Transparent" BorderThickness="0"
+                                 AutomationProperties.Name="Запущенные приложения и фоновые процессы"
+                                 AutomationProperties.AutomationId="RunningAppResults">
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{DynamicResource SecondaryText}" Margin="8,6,0,3" />
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding ProcessCount}" Margin="12,0,1,0"
+                                                   ToolTip="Процессов с этим путём" VerticalAlignment="Center" FontSize="12" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="11" ToolTip="{Binding Path}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <WrapPanel Margin="0,9,0,0">
+                            <Button Content="Добавить и включить защиту" Click="AddRunningApplication"
+                                    IsEnabled="{Binding CanAddRunningApp}" Style="{StaticResource InlinePrimary}" Margin="0,0,8,4"
+                                    AutomationProperties.AutomationId="RunningAppAdd" />
+                            <Button Content="Выбрать EXE" Click="BrowseApplication" Style="{StaticResource InlineButton}"
+                                    AutomationProperties.AutomationId="BrowseProtectedExe" Margin="0,0,8,4" />
+                            <Button Content="Отмена" Click="CancelRunningAppPicker" Style="{StaticResource InlineButton}" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </StackPanel>
+                </GroupBox>
+                <Border Style="{StaticResource PanelCard}"
+                        Visibility="{Binding ShowingSavedApps, Converter={StaticResource BoolVisibility}}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,9" LastChildFill="True">
-                            <Button DockPanel.Dock="Right" Content="Добавить" Click="BrowseApplication"
+                            <Button DockPanel.Dock="Right" Content="Добавить" Click="OpenRunningAppPicker"
+                                    AutomationProperties.AutomationId="AddProtectedApplication"
                                     AutomationProperties.Name="Добавить приложение" Style="{StaticResource InlinePrimary}" />
                             <TextBlock Text="Ваши приложения" Style="{StaticResource CardHeading}" VerticalAlignment="Center" Margin="0,0,8,0" />
                         </DockPanel>
-                        <TextBlock Text="Выберите исполняемый файл программы, чтобы добавить её в список."
+                        <TextBlock Text="Добавьте программу из списка запущенных или выберите её EXE."
                                    Visibility="{Binding AppsEmpty, Converter={StaticResource BoolVisibility}}"
                                    Style="{StaticResource SectionText}" Margin="0" />
-                        <Expander Header="Найти приложение" Expanded="LoadDiscoveredApplications" Margin="0,5,0,7"
-                                  AutomationProperties.AutomationId="AppDiscovery">
-                            <StackPanel>
-                                <DockPanel Margin="0,7,0,0">
-                                    <Button DockPanel.Dock="Right" Content="Выбрать" Click="ChooseDiscoveredApplication"
-                                            Style="{StaticResource InlineButton}" Margin="8,0,0,0" />
-                                    <ComboBox ItemsSource="{Binding DiscoveredApplications}" DisplayMemberPath="Label" SelectedValuePath="Value"
-                                              SelectedValue="{Binding SelectedDiscoveredApplication}" Style="{StaticResource Picker}"
-                                              AutomationProperties.AutomationId="DiscoveredApplications"
-                                              AutomationProperties.Name="Найденные приложения" />
-                                </DockPanel>
-                                <TextBlock Text="{Binding DiscoveryStatus}" Foreground="{DynamicResource SecondaryText}"
-                                           TextWrapping="Wrap" />
-                            </StackPanel>
-                        </Expander>
                         <ItemsControl ItemsSource="{Binding AppRows}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -356,8 +446,7 @@
                         <WrapPanel>
                             <Button Content="Сохранить" Click="SaveApplication" Style="{StaticResource PrimaryButton}" Margin="0,0,8,4" />
                             <Button Content="Отмена" Click="CancelApplication" Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
-                            <Button Content="Убрать из списка" Click="RemoveApplication" Style="{StaticResource ActionButton}"
-                                    Visibility="{Binding AppDraft.Exists, Converter={StaticResource BoolVisibility}}" Margin="0,0,8,4" />
+                            <Button Content="Убрать из списка" Click="RemoveApplication" Style="{StaticResource ActionButton}" Margin="0,0,8,4" />
                         </WrapPanel>
                     </StackPanel>
                 </Border>
@@ -826,6 +915,9 @@
             <TextBlock.Style>
                 <Style TargetType="TextBlock">
                     <Style.Triggers>
+                        <DataTrigger Binding="{Binding Section}" Value="Applications">
+                            <Setter Property="AutomationProperties.AutomationId" Value="RunningAppFeedback" />
+                        </DataTrigger>
                         <DataTrigger Binding="{Binding Notice}" Value="">
                             <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>

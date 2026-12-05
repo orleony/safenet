@@ -204,13 +204,23 @@ public final class AppState: ObservableObject {
     }
 
     /// Re-reads the login-item status (the user may have approved it in System Settings).
+    /// `SMAppService.status` is a synchronous XPC round trip (tens of ms, more on Intel Macs), and
+    /// this runs on every app activation and settings page: read it off the main thread.
     public func refreshAutostart() {
-        guard system != nil else { return }
-        let s = Autostart.current
-        if s != autostartState { autostartState = s }
-        let on = [.on, .requiresApproval].contains(s)
-        if on != autostartEnabled { autostartEnabled = on }
+        guard system != nil, !autostartReading else { return }
+        autostartReading = true
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let s = Autostart.current
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                self.autostartReading = false
+                if s != self.autostartState { self.autostartState = s }
+                let on = [.on, .requiresApproval].contains(s)
+                if on != self.autostartEnabled { self.autostartEnabled = on }
+            }
+        }
     }
+    private var autostartReading = false
 
     public func openLoginItemsSettings() { Autostart.openLoginItemsSettings() }
 

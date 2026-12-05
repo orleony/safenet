@@ -48,8 +48,6 @@ public struct PanelView: View {
     @EnvironmentObject var theme: Theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var tab: PanelTab
-    @Namespace private var iconTabUnderline
-    @Namespace private var textTabUnderline
 
     public init(model: AppState, tab: PanelTab = .overview) {
         self.model = model
@@ -73,7 +71,6 @@ public struct PanelView: View {
                 ScrollView {
                     content(settingsUseColumns: InspectorLayout.settingsUseColumns(for: geometry.size.width))
                         .frame(width: width, alignment: .topLeading)
-                        .tabReveal(id: tab)
                         .padding(.vertical, theme.padding + 10)
                         .frame(maxWidth: .infinity, alignment: .top)
                 }
@@ -114,8 +111,8 @@ public struct PanelView: View {
                 }
                 .frame(height: 40)
                 ViewThatFits(in: .horizontal) {
-                    navigation(showSymbols: true, underline: iconTabUnderline)
-                    navigation(showSymbols: false, underline: textTabUnderline)
+                    navigation(showSymbols: true)
+                    navigation(showSymbols: false)
                 }
             }
             .frame(width: width)
@@ -132,11 +129,10 @@ public struct PanelView: View {
         }
     }
 
-    private func navigation(showSymbols: Bool, underline: Namespace.ID) -> some View {
+    private func navigation(showSymbols: Bool) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(PanelTab.allCases.enumerated()), id: \.element) { i, t in
-                InspectorTabButton(title: t.title, symbol: showSymbols ? t.symbol : nil, selected: tab == t,
-                                   underline: underline) {
+                InspectorTabButton(title: t.title, symbol: showSymbols ? t.symbol : nil, selected: tab == t) {
                     tab = t
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
@@ -145,7 +141,6 @@ public struct PanelView: View {
                 }
             }
         }
-        .motion(Motion.spring, value: tab)
     }
 
     @ViewBuilder private func content(settingsUseColumns: Bool) -> some View {
@@ -168,7 +163,6 @@ struct InspectorTabButton: View {
     let title: String
     var symbol: String? = nil
     let selected: Bool
-    let underline: Namespace.ID
     let action: () -> Void
 
     var body: some View {
@@ -192,12 +186,15 @@ struct InspectorTabButton: View {
             )
             .motion(.easeOut(duration: 0.15), value: hovering)
             .overlay(alignment: .bottom) {
-                if selected {
-                    Capsule().fill(p.accent.swiftUIColor).frame(height: 2)
-                        .matchedGeometryEffect(id: "underline", in: underline)
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(true)
-                }
+                // Each tab owns its underline and only fades/stretches it: render-only changes, so
+                // a tab switch never re-lays out the page below (a sliding matchedGeometryEffect
+                // did, on every animation frame, which froze Intel Macs).
+                Capsule().fill(p.accent.swiftUIColor).frame(height: 2)
+                    .scaleEffect(x: selected ? 1 : 0.3, y: 1)
+                    .opacity(selected ? 1 : 0)
+                    .motion(.easeOut(duration: 0.18), value: selected)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }

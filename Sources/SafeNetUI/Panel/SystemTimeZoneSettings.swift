@@ -9,8 +9,6 @@ struct SystemTimeZoneSettings: View {
     @State private var changing = false
     @State private var message: String?
 
-    private static let zones = TimeZone.knownTimeZoneIdentifiers.sorted()
-
     var body: some View {
         let system = TimeZone.autoupdatingCurrent
         let now = Date()
@@ -26,12 +24,8 @@ struct SystemTimeZoneSettings: View {
                      symbol: matches ? "checkmark.circle" : "clock")
             }
             HStack {
-                Picker("Новый системный пояс", selection: $zone) {
-                    if !Self.zones.contains(zone) { Text(zone).tag(zone) }
-                    ForEach(Self.zones, id: \.self) { Text($0).tag($0) }
-                }
-                .labelsHidden()
-                .frame(maxWidth: 250)
+                TimeZonePicker(title: "Новый системный пояс", selection: $zone)
+                    .frame(maxWidth: 250)
                 Button("Сменить в macOS") { confirm = true }
                     .buttonStyle(SNButtonStyle(kind: .secondary, theme: theme))
                     .disabled(changing || !model.canDeepCheck || model.testMode != nil || zone == system.identifier)
@@ -48,7 +42,7 @@ struct SystemTimeZoneSettings: View {
 
     private func apply() {
         let selected = zone
-        guard Self.zones.contains(selected) else { return }
+        guard TimeZonePicker.zones.contains(selected) else { return }
         changing = true
         message = nil
         DispatchQueue.global(qos: .userInitiated).async {

@@ -395,6 +395,9 @@ internal static class InspectorSmoke
         WaitFor(() => search.Current.HasKeyboardFocus ? search : null, "application search to receive pointer focus");
         NativeInput.PressControl(AKey);
         NativeInput.Type(executable);
+        var typedSearch = (ValuePattern)search.GetCurrentPattern(ValuePattern.Pattern);
+        WaitFor(() => string.Equals(typedSearch.Current.Value, executable, StringComparison.OrdinalIgnoreCase)
+            ? search : null, "the running-process search to receive the full path");
 
         var results = WaitFor(() => FindId(window, "RunningAppResults"), "running applications result list");
         var rowTypes = new OrCondition(Named(AutomationElement.ControlTypeProperty, ControlType.ListItem),
@@ -404,6 +407,8 @@ internal static class InspectorSmoke
                 candidate.Current.Name.Contains(executable, StringComparison.OrdinalIgnoreCase)),
             "disposable fixture found by searching the running application list");
         Click(panel, row);
+        var selected = (SelectionItemPattern)row.GetCurrentPattern(SelectionItemPattern.Pattern);
+        WaitFor(() => selected.Current.IsSelected ? row : null, "the matching process to be selected by pointer");
         if (!string.IsNullOrWhiteSpace(screenshots))
         {
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));

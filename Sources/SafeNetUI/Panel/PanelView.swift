@@ -48,6 +48,8 @@ public struct PanelView: View {
     @EnvironmentObject var theme: Theme
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @State private var tab: PanelTab
+    @Namespace private var iconTabUnderline
+    @Namespace private var textTabUnderline
 
     public init(model: AppState, tab: PanelTab = .overview) {
         self.model = model
@@ -71,6 +73,7 @@ public struct PanelView: View {
                 ScrollView {
                     content(settingsUseColumns: InspectorLayout.settingsUseColumns(for: geometry.size.width))
                         .frame(width: width, alignment: .topLeading)
+                        .tabReveal(id: tab)
                         .padding(.vertical, theme.padding + 10)
                         .frame(maxWidth: .infinity, alignment: .top)
                 }
@@ -111,8 +114,8 @@ public struct PanelView: View {
                 }
                 .frame(height: 40)
                 ViewThatFits(in: .horizontal) {
-                    navigation(showSymbols: true)
-                    navigation(showSymbols: false)
+                    navigation(showSymbols: true, underline: iconTabUnderline)
+                    navigation(showSymbols: false, underline: textTabUnderline)
                 }
             }
             .frame(width: width)
@@ -129,10 +132,11 @@ public struct PanelView: View {
         }
     }
 
-    private func navigation(showSymbols: Bool) -> some View {
+    private func navigation(showSymbols: Bool, underline: Namespace.ID) -> some View {
         HStack(spacing: 0) {
             ForEach(Array(PanelTab.allCases.enumerated()), id: \.element) { i, t in
-                InspectorTabButton(title: t.title, symbol: showSymbols ? t.symbol : nil, selected: tab == t) {
+                InspectorTabButton(title: t.title, symbol: showSymbols ? t.symbol : nil, selected: tab == t,
+                                   underline: underline) {
                     tab = t
                 }
                 .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
@@ -141,6 +145,7 @@ public struct PanelView: View {
                 }
             }
         }
+        .motion(Motion.spring, value: tab)
     }
 
     @ViewBuilder private func content(settingsUseColumns: Bool) -> some View {
@@ -163,6 +168,7 @@ struct InspectorTabButton: View {
     let title: String
     var symbol: String? = nil
     let selected: Bool
+    let underline: Namespace.ID
     let action: () -> Void
 
     var body: some View {
@@ -188,7 +194,9 @@ struct InspectorTabButton: View {
             .overlay(alignment: .bottom) {
                 if selected {
                     Capsule().fill(p.accent.swiftUIColor).frame(height: 2)
+                        .matchedGeometryEffect(id: "underline", in: underline)
                         .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())

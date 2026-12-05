@@ -101,23 +101,32 @@ struct CountdownRing: View {
     }
 }
 
-/// Fades and lifts content in when it first appears (cards of a tab), staggered by `index`.
-struct AppearLift: ViewModifier {
-    let index: Int
+/// Moves and fades in newly mounted content without keeping the outgoing view alive.
+private struct AppearLift: ViewModifier {
+    let animation: Animation
+    var startingOpacity = 0.0
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var shown = false
     func body(content: Content) -> some View {
         content
-            .opacity(shown || reduce ? 1 : 0)
+            .opacity(shown || reduce ? 1 : startingOpacity)
             .offset(y: shown || reduce ? 0 : 6)
             .onAppear {
                 guard !reduce else { shown = true; return }
-                withAnimation(.easeOut(duration: 0.32).delay(Double(min(index, 6)) * 0.045)) { shown = true }
+                withAnimation(animation) { shown = true }
             }
     }
 }
 
 extension View {
-    func appearLift(_ index: Int = 0) -> some View { modifier(AppearLift(index: index)) }
+    func appearLift(_ index: Int = 0) -> some View {
+        modifier(AppearLift(animation: .easeOut(duration: 0.32).delay(Double(min(index, 6)) * 0.045)))
+    }
+
+    func tabReveal<ID: Hashable>(id: ID) -> some View {
+        modifier(AppearLift(animation: .easeOut(duration: 0.22), startingOpacity: 0.72))
+            .id(id)
+    }
+
     func spinning(_ active: Bool) -> some View { modifier(Spinning(active: active)) }
 }

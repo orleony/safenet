@@ -1,0 +1,11 @@
+name: Идея
+description: Предложить функцию или улучшение
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что хочется
+      description: Какую задачу это решит и как вы видите результат.
+    validations:
+      required: true

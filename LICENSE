@@ -1,0 +1,33 @@
+SafeNet
+Copyright (c) 2026 SafeNet authors (https://github.com/orleony/safenet)
+Все права защищены. All rights reserved.
+
+Исходный код открыт для просмотра. Это не лицензия на открытый код.
+
+Разрешено:
+  - скачивать официальные сборки SafeNet со страницы релизов
+    https://github.com/orleony/safenet/releases и пользоваться ими на своих устройствах;
+  - читать исходный код, чтобы проверить, что делает программа.
+
+Без письменного разрешения правообладателя запрещено:
+  - копировать, изменять, переводить исходный код или создавать на его основе
+    производные программы;
+  - распространять, продавать, сдавать в аренду или публиковать SafeNet, его исходный
+    код или изменённые сборки, в том числе под другим названием;
+  - удалять или изменять сведения об авторских правах.
+
+SafeNet предоставляется «как есть», без каких-либо гарантий. Правообладатель не отвечает
+за убытки, утечки данных или иной ущерб, связанные с использованием программы. SafeNet
+не заменяет kill switch самого VPN: см. раздел «Что происходит при смене сети» в README.
+
+Сторонние компоненты (например, sing-box, который SafeNet скачивает по запросу
+пользователя) распространяются на условиях их собственных лицензий.
+
+----------------------------------------------------------------------------------------
+
+The source code is available for review only; this is not an open-source license.
+You may download official SafeNet builds from the releases page and use them on your own
+devices, and read the source code to verify what the program does. Copying, modifying,
+redistributing, selling or publishing SafeNet, its source code or modified builds requires
+prior written permission of the copyright holder. SafeNet is provided "as is", without
+warranty of any kind. Third-party components are covered by their own licenses.

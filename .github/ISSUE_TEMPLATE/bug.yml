@@ -1,0 +1,32 @@
+name: Ошибка
+description: SafeNet работает не так, как ожидалось
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: Что случилось
+      description: Что вы делали, что ожидали увидеть и что произошло на самом деле.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия SafeNet
+      description: «Настройки» → «Система» или команда `safenet version`.
+      placeholder: 1.0.7
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: Версия macOS и процессор
+      placeholder: macOS 15.2, Apple M1
+    validations:
+      required: true
+  - type: textarea
+    id: journal
+    attributes:
+      label: Журнал
+      description: Нужные строки из вкладки «Журнал» или из `~/Library/Application Support/SafeNet/events.jsonl`. Уберите адреса, которые не хотите показывать.
+      render: text

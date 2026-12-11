@@ -4,7 +4,7 @@
 
 <h1 align="center">SafeNet</h1>
 
-<p align="center"><strong>Kill switch для выбранных приложений на Mac</strong></p>
+<p align="center"><strong>Kill switch для выбранных приложений на Mac и Windows</strong></p>
 
 <p align="center">Когда VPN отключается или внешний IP перестаёт подходить под ваши правила, SafeNet ставит выбранные приложения на паузу. Они продолжают работу, когда проверка снова проходит.</p>
 
@@ -17,7 +17,9 @@
 
 <p align="center">
   <strong><a href="https://github.com/orleony/safenet/releases/latest">↓ Скачать для macOS</a></strong>
-  · macOS 13 и новее · Intel и Apple Silicon
+  · macOS 13 и новее · Intel и Apple Silicon<br>
+  <strong><a href="https://github.com/orleony/safenet/releases/latest">↓ Скачать для Windows</a></strong>
+  · Windows 10 и 11 · x64 · <a href="#windows">как установить</a>
 </p>
 
 <p align="center">
@@ -57,6 +59,15 @@ curl -fsSL https://raw.githubusercontent.com/orleony/safenet/main/scripts/instal
 1. Скачайте `SafeNet-macOS.zip` со страницы [последнего релиза](https://github.com/orleony/safenet/releases/latest) и распакуйте. В архиве готовый `SafeNet.app` для Intel и Apple Silicon и текстовая инструкция.
 2. Перетащите `SafeNet.app` в «Программы» и откройте. SafeNet подписан ad hoc, без нотаризации Apple. Если macOS заблокирует первый запуск, разовое подтверждение доступно в «Системные настройки» → «Конфиденциальность и безопасность» → «Всё равно открыть». [Справка Apple](https://support.apple.com/en-us/102445)
 3. Нажмите значок SafeNet в строке меню и выберите «Открыть панель».
+
+### Windows
+
+1. Скачайте `SafeNet-Windows-x64.zip` со страницы [последнего релиза](https://github.com/orleony/safenet/releases/latest).
+2. Распакуйте архив целиком в постоянную папку, например в `%LOCALAPPDATA%\Programs\SafeNet`, и запустите `SafeNet.exe` из папки `SafeNet-Windows`. Обновления ставятся в эту же папку.
+3. Если Windows попросит среду .NET, установите [.NET Desktop Runtime 10 x64](https://dotnet.microsoft.com/download/dotnet/10.0) и снова откройте SafeNet. SafeNet не подписан сертификатом Microsoft: если SmartScreen покажет «Система Windows защитила ваш компьютер», нажмите «Подробнее» → «Выполнить в любом случае».
+4. Значок SafeNet появится в области уведомлений рядом с часами. Щелчок по нему открывает меню, из меню — панель.
+
+В Windows-версии те же правила, «Проверка», доверенные сети и журнал. Настройки и журнал лежат в `%LOCALAPPDATA%\SafeNet`, команды — в `safenet-cli.exe --help`.
 
 Все версии — в [истории релизов](https://github.com/orleony/safenet/releases).
 
@@ -141,6 +152,8 @@ SafeNet 1.0.7 на демонстрационных данных. Нажмите
 SafeNet is a macOS 13+ menu-bar app that freezes selected apps when network checks fail. If the connection returns and your rules pass, those apps resume. You can choose what happens when the timer expires and set a different timeout for each app.
 
 Install with `curl -fsSL https://raw.githubusercontent.com/orleony/safenet/main/scripts/install.sh | sh`, or download `SafeNet-macOS.zip` from the [latest release](https://github.com/orleony/safenet/releases/latest), move `SafeNet.app` to Applications, and open the panel. Add your VPN IP addresses or countries under «Разрешено» before enabling protection for apps under «Приложения». Keep your VPN’s kill switch enabled for network-level traffic blocking.
+
+On Windows 10 or 11 (x64), download `SafeNet-Windows-x64.zip` from the same release, unpack the whole folder somewhere permanent and run `SafeNet.exe`; it needs the .NET Desktop Runtime 10 x64.
 
 [Command-line reference](docs/cli.md)
 
